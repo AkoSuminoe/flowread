@@ -14,21 +14,28 @@
 ; Updating and uninstalling delete the whole folder, so it must be FlowRead's own.
 ; Sets _OK to 1 for a new or empty folder, for a FlowRead installation, and for one that was interrupted.
 !define UNFINISHED_KEY "Software\${APP_PACKAGE_NAME}-setup"
+!define KEPT_FILES "$LOCALAPPDATA\${APP_PACKAGE_NAME}-setup"
 !macro checkFolder _OK
   Push $1
   Push $2
   StrCpy ${_OK} 1
-  ReadRegStr $1 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-  ReadRegStr $2 HKCU "${UNFINISHED_KEY}" Folder
+  StrCpy $2 0
   ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${AndIf} ${FileExists} "$INSTDIR\resources\app.asar"
-    StrCpy $1 $INSTDIR
+    StrCpy $2 1
   ${EndIf}
-  ${If} $2 == $INSTDIR
-  ${AndIf} ${FileExists} "$INSTDIR\chrome_100_percent.pak"
-    StrCpy $1 $INSTDIR ; Setup's own unfinished files, not a folder that was emptied and used for something else.
+  ; A registered folder also needs files of the app: it may have been emptied and used for something else.
+  ${If} ${FileExists} "$INSTDIR\chrome_100_percent.pak"
+    ReadRegStr $1 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $1 == $INSTDIR
+      StrCpy $2 1
+    ${EndIf}
+    ReadRegStr $1 HKCU "${UNFINISHED_KEY}" Folder
+    ${If} $1 == $INSTDIR
+      StrCpy $2 1
+    ${EndIf}
   ${EndIf}
-  ${If} $1 != $INSTDIR
+  ${If} $2 == 0
     FindFirst $1 $2 "$INSTDIR\*.*"
     ${DoWhile} $2 != ""
       ${If} $2 != "."
@@ -105,10 +112,32 @@
   ${EndIf}
   !ifndef BUILD_UNINSTALLER
     WriteRegStr HKCU "${UNFINISHED_KEY}" Folder $INSTDIR
+    ; The old version is removed with its whole folder, but a .env there belongs to the user.
+    ReadRegStr $R0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R0 == ""
+      StrCpy $R0 $INSTDIR
+    ${EndIf}
+    ${If} ${FileExists} "$R0\.env"
+      CreateDirectory "${KEPT_FILES}"
+      ClearErrors
+      CopyFiles /SILENT "$R0\.env" "${KEPT_FILES}\.env"
+      ${If} ${Errors}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Setup could not save a copy of your .env file, so nothing was changed." /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
   !endif
 !macroend
 
 !macro customInstall
+  ${If} ${FileExists} "${KEPT_FILES}\.env"
+  ${AndIfNot} ${FileExists} "$INSTDIR\.env"
+    CopyFiles /SILENT "${KEPT_FILES}\.env" "$INSTDIR\.env"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\.env"
+    RMDir /r "${KEPT_FILES}"
+  ${EndIf}
   DeleteRegKey HKCU "${UNFINISHED_KEY}"
 !macroend
 
@@ -170,6 +199,7 @@
     DeleteRegKey HKCU "${UNFINISHED_KEY}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "!${APP_PACKAGE_NAME}-recovery"
     RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}-recovery"
+    RMDir /r "${KEPT_FILES}"
     RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
     ${IfNot} ${Silent}
       MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION "Also delete your saved scripts and settings? This cannot be undone." IDNO keepData

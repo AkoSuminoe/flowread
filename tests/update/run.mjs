@@ -125,6 +125,11 @@ const extra = [
     writeFileSync(path.join(mineDir, 'resources', 'app.asar'), 'another app');
     const code = await new Promise((resolve) => spawn(builds['2.0.0'].setup, ['/S', `/D=${mineDir}`], { windowsVerbatimArguments: true }).on('close', resolve));
     assert.notEqual(code, 0);
+    // The same when an installation once was there and its folder now holds something else.
+    execFileSync('reg', ['add', `HKCU\\Software\\${APP.guid}`, '/v', 'InstallLocation', '/d', mineDir, '/f'], { stdio: 'ignore' });
+    const again = await new Promise((resolve) => spawn(builds['2.0.0'].setup, ['/S']).on('close', resolve));
+    execFileSync('reg', ['delete', `HKCU\\Software\\${APP.guid}`, '/f'], { stdio: 'ignore' });
+    assert.notEqual(again, 0);
     assert.deepEqual(readdirSync(mineDir), ['resources', 'thesis.txt']); assert.equal(installed(), undefined);
   }],
   ['installing again closes the running app, but nothing in a folder with a similar name', async () => {
@@ -133,8 +138,11 @@ const extra = [
     const other = spawn(tool, ['-n', '600', '127.0.0.1'], { stdio: 'ignore' });
     try {
       const app = await open();
+      writeFileSync(path.join(installDir(), '.env'), 'MINE=1');
       execFileSync(builds['2.0.0'].setup, ['/S']);
       assert.equal(installed(), '2.0.0');
+      assert.equal(readFileSync(path.join(installDir(), '.env'), 'utf8'), 'MINE=1', 'the keys beside the app stay');
+      assert.ok(!existsSync(path.join(LOCALAPPDATA, `${APP.name}-setup`)), 'without a second copy');
       await until(() => app.child.exitCode !== null || app.child.signalCode, 'the app to close', 10000);
       assert.equal(other.exitCode, null, 'the other program still runs');
       await app.quit();

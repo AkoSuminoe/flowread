@@ -103,8 +103,8 @@ async function watch(tag, sha) {
 
 async function release() {
   console.log('Current version: ' + current);
+  const originals = files.map(file => readFileSync(file, 'utf8')); // Read first: the next line makes sure they are committed.
   const head = preflight();
-  const originals = files.map(file => readFileSync(file, 'utf8')); // As committed, before any question.
   const version = await chooseVersion();
   if (updater.compareVersions(version, current) < 0) throw new Error('Cannot release an older version.');
   const tag = 'v' + version;
