@@ -23,7 +23,8 @@ async function recover(recovery, {
   function superseded() {
     const { folder, version } = registry.installed();
     if (folder && path.relative(folder, job.folder)) return true;
-    try { return compareVersions(version, untouched ? job.from : job.to) > 0; } catch { return false; }
+    const ours = !['prepared', 'snapshotted'].includes(job.stage) && version === job.to;
+    try { return !ours && compareVersions(version, job.from) > 0; } catch { return false; }
   }
 
   function finish(ok, message, untouched = false) {
@@ -33,7 +34,8 @@ async function recover(recovery, {
 
   async function close() {
     stage('done');
-    recovery.tidy();
+    try { recovery.keepUserFiles(job); } catch { /* The copy stays in the recovery folder. */ }
+    recovery.tidy(job);
     await registry.disarm();
     if (job.restart || readJson(request) === job.id) await recovery.launch(executable, []);
   }
@@ -84,12 +86,13 @@ async function recover(recovery, {
     } catch { stage('restoring'); }
   }
   if (job.stage === 'checking') {
-    try { await checkStartup(); recovery.keepUserFiles(job); stage('committed'); }
+    try { await checkStartup(); stage('committed'); }
     catch { stage('restoring'); }
   }
   if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
   if (job.stage === 'restoring') {
     if (!await wait(job)) throw new Error('Cannot restore while FlowRead is running.');
+    if (superseded()) return await close();
     await recovery.restore(job);
     await registry.restore();
     return await finish(false, 'The update failed. Your previous version was restored.');

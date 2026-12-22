@@ -79,6 +79,11 @@ export function cancelEdit() {
 
 function saveScript(text) {
   if (store.set('script', text)) return true;
+  // The stored draft of the same text takes up room. Try without it.
+  const draft = store.get('draft', '');
+  store.set('draft', '');
+  if (store.set('script', text)) return true;
+  store.set('draft', draft);
   status('Not saved: this script is too large to store. Shorten it and save again.', { ms: 8000 });
   return false;
 }

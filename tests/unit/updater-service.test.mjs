@@ -73,6 +73,15 @@ test('cached signed installer is verified offline, including checks for tamperin
   assert.equal(downloads, 1);
 });
 
+test('a drive that filled up after the download stops the installation', async t => {
+  let free = 5000;
+  const { s } = setup(t, { statfs: async () => ({ bavail: free, bsize: 1024 ** 2 }), prepare: assert.fail });
+  await s.check();
+  free = 500;
+  assert.equal((await s.install()).ok, false);
+  assert.deepEqual([s.get().state, s.get().error.code], ['ready', 'space']);
+});
+
 test('a withdrawn update does not come back, but being offline keeps it', async t => {
   const { s, start } = setup(t);
   await s.check();

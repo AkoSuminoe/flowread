@@ -121,14 +121,15 @@ const install = (version) => ['clean silent install: per user, shortcuts, uninst
 const extra = [
   ['a folder with other files is refused and left alone', async () => {
     const mineDir = path.join(work, `${APP.product} notes`), file = path.join(mineDir, 'thesis.txt');
-    mkdirSync(mineDir, { recursive: true }); writeFileSync(file, 'years of work');
+    mkdirSync(path.join(mineDir, 'resources'), { recursive: true }); writeFileSync(file, 'years of work');
+    writeFileSync(path.join(mineDir, 'resources', 'app.asar'), 'another app');
     const code = await new Promise((resolve) => spawn(builds['2.0.0'].setup, ['/S', `/D=${mineDir}`], { windowsVerbatimArguments: true }).on('close', resolve));
     assert.notEqual(code, 0);
-    assert.deepEqual(readdirSync(mineDir), ['thesis.txt']); assert.equal(installed(), undefined);
+    assert.deepEqual(readdirSync(mineDir), ['resources', 'thesis.txt']); assert.equal(installed(), undefined);
   }],
   ['installing again closes the running app, but nothing in a folder with a similar name', async () => {
-    const near = `${installDir()} Tools`, tool = path.join(near, 'tool.exe');
-    mkdirSync(near, { recursive: true }); copyFileSync(path.join(process.env.SystemRoot, 'System32', 'PING.EXE'), tool);
+    const near = mkdtempSync(`${installDir()} Tools `), tool = path.join(near, 'tool.exe');
+    copyFileSync(path.join(process.env.SystemRoot, 'System32', 'PING.EXE'), tool);
     const other = spawn(tool, ['-n', '600', '127.0.0.1'], { stdio: 'ignore' });
     try {
       const app = await open();
@@ -261,7 +262,7 @@ const all = [
     await app.call('check'); await app.reaches('ready'); await app.quit();
     const asar = path.join(installDir(), 'resources', 'app.asar'), app0 = exe();
     await until(() => { try { return JSON.parse(readFileSync(path.join(RECOVERY, 'job.json'), 'utf8')).stage === 'installing'; } catch { return false; } }, 'the installing stage', 120000, 20);
-    await until(() => !existsSync(asar), 'the old files to be gone', 20000, 20).catch(() => console.log('        (killed before files were removed)'));
+    await until(() => !existsSync(asar), 'the old files to be gone', 20000, 20);
     for (let i = 0; i < 5 && processes().length; i++) { kill(); await sleep(300); }
     const before = existsSync(app0);
     const command = reg(RUN_ONCE, `!${APP.name}-recovery`);

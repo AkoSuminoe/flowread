@@ -45,6 +45,15 @@ suite([
     assert.equal(await t.page.evaluate(() => document.getElementById('editor').classList.contains('active')), true, 'the editor is back after settings');
     assert.equal(await t.page.inputValue('#scriptInput'), draft, 'settings do not discard the draft');
   }],
+  ['a script that fits only without its draft can still be saved', { script: SCRIPT }, async (t) => {
+    await t.command('toggle-edit'); await sleep(200);
+    const text = 'New words. '.repeat(20000);
+    await t.page.evaluate((room) => { let n = 4 << 20; for (let i = 0; n > 8; i++) { try { localStorage.setItem('fill' + i, 'x'.repeat(n)); } catch { n >>= 1; } } localStorage.removeItem('fill0'); localStorage.setItem('fill0', 'x'.repeat((4 << 20) - room)); }, text.length * 1.5);
+    await t.page.fill('#scriptInput', text);
+    await until(() => t.page.evaluate(() => localStorage.getItem('draft')?.length > 1000), 'the draft');
+    await t.page.click('#btnEditorSave'); await sleep(500);
+    assert.deepEqual(await t.page.evaluate(() => [localStorage.getItem('script').length, localStorage.getItem('draft')]), [text.length, '']);
+  }],
   ['a draft survives the sample script, a reload and quitting', { script: SCRIPT }, async (t) => {
     const text = () => t.page.inputValue('#scriptInput');
     await t.command('toggle-edit'); await sleep(200);

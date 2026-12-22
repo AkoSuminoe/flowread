@@ -93,6 +93,15 @@ function createService({
     return true;
   }
 
+  // The recovery copy and the installed app can be on different drives.
+  async function roomFor(info) {
+    for (const folder of portable ? [path.dirname(portableExe)] : new Set([cacheDir, installDir])) {
+      const { bavail, bsize } = await statfs(folder);
+      if (bavail * bsize < info.size + (portable ? 0 : 900 * 1024 ** 2)) return false;
+    }
+    return true;
+  }
+
   async function transfer(signal, automatic = false) {
     if (!release || readyFile || !able()) return;
     if (data.failed.includes(status.latestVersion)) return change('failed', 'blocked');
@@ -101,13 +110,7 @@ function createService({
     if (automatic && busy) { deferred = true; return; }
     const { manifest, base, envelope } = release;
     const info = asset(manifest);
-    // The recovery copy and the installed app can be on different drives.
-    for (const folder of portable ? [path.dirname(portableExe)] : new Set([cacheDir, installDir])) {
-      const { bavail, bsize } = await statfs(folder);
-      if (bavail * bsize < info.size + (portable ? 0 : 900 * 1024 ** 2)) {
-        throw Object.assign(new Error(), { code: 'space' });
-      }
-    }
+    if (!await roomFor(info)) throw Object.assign(new Error(), { code: 'space' });
     signal.throwIfAborted();
     if (automatic && (busy || !status.prefs.download)) { deferred = busy; return; }
     change('downloading');
@@ -206,6 +209,11 @@ function createService({
     if (active || !status.canInstall || status.state !== 'ready') return { ok: false, error: 'No update is ready.' };
     change('installing');
     try {
+      // The drive may have filled up since the download. A rollback needs room too.
+      if (!await roomFor(asset(release.manifest))) {
+        change('ready', 'space');
+        return { ok: false, error: messages.space };
+      }
       await prepare({ installer: readyFile, envelope: release.envelope, restart });
       return { ok: true };
     } catch {

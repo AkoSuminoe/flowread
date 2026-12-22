@@ -157,13 +157,14 @@ function createRecovery({
   // The installer replaces the whole folder, but a .env placed there belongs to the user.
   function keepUserFiles(job) {
     const saved = path.join(previous, '.env'), live = path.join(job.folder, '.env');
-    if (inspect(saved)?.isFile() && !inspect(live)) fs.copyFileSync(saved, live);
+    if (inspect(saved)?.isFile() && inspect(job.folder) && !inspect(live)) fs.copyFileSync(saved, live);
   }
 
-  function tidy() {
+  function tidy(job) {
     const old = fs.readdirSync(dir).filter(name => /^((probe|startup)-|data$)/.test(name));
-    // No second copy of the user's keys stays behind.
-    for (const name of [...old, path.join('previous', '.env')]) {
+    // No second copy of the user's keys stays behind, but never delete the only one.
+    if (inspect(path.join(job.folder, '.env'))) old.push(path.join('previous', '.env'));
+    for (const name of old) {
       try { clear(path.join(dir, name)); } catch { /* Next time. */ }
     }
   }

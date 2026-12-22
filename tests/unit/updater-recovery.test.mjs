@@ -171,14 +171,16 @@ test('a restore that cannot copy leaves the current settings alone', async t => 
 });
 
 test('a job that an installation by hand has overtaken changes nothing', async t => {
-  for (const [stage, installed] of [['installing', { version: '2.3.0' }], ['restoring', { version: '2.3.0' }], ['checking', { version: '2.3.0' }],
+  for (const [stage, installed] of [['installing', { version: '2.3.0' }], ['restoring', { version: '2.3.0' }], ['installing', { version: '2.0.5' }], ['prepared', { version: '2.1.0' }], ['checking', { version: '2.3.0' }],
     ['prepared', { version: '2.0.1' }], ['snapshotted', { version: '2.0.1' }], ['installing', { version: '2.1.0', folder: 'C:\\elsewhere' }]]) {
     const { recovery: r, deps, job, runs, executable, settings, launches } = await prepare(t, true);
     r.record({ ...job, stage });
     fs.writeFileSync(executable, 'by hand');
     r.registry.installed = () => ({ folder: job.folder, ...installed });
+    fs.writeFileSync(path.join(r.previous, '.env'), 'KEY=1');
     await recover(r, deps);
     assert.equal(r.read().stage, 'done');
+    assert.equal(fs.readFileSync(path.join(job.folder, '.env'), 'utf8'), 'KEY=1', 'the only copy of the keys is not lost');
     assert.equal(fs.readFileSync(executable, 'utf8'), 'by hand', stage);
     assert.equal(fs.readFileSync(settings, 'utf8'), 'after quit');
     assert.equal(runs.length, 0);

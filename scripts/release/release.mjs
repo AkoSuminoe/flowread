@@ -126,6 +126,7 @@ async function release() {
   const edited = () => files.filter((file, i) => readFileSync(file, 'utf8') !== updated[i]);
   let pushed = false;
   let commit;
+  if (files.some((file, i) => readFileSync(file, 'utf8') !== originals[i])) throw new Error('A release file changed meanwhile. Start again.');
   try {
     files.forEach((file, i) => { if (changed.includes(file)) writeFileSync(file, updated[i]); });
     console.log(git('diff', '--stat', '--', ...files));

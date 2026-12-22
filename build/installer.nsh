@@ -12,16 +12,20 @@
 !macroend
 
 ; Updating and uninstalling delete the whole folder, so it must be FlowRead's own.
-; Sets _OK to 1 for a new or empty folder and for a FlowRead installation, also an unfinished one.
+; Sets _OK to 1 for a new or empty folder, for a FlowRead installation, and for one that was interrupted.
+!define UNFINISHED_KEY "Software\${APP_PACKAGE_NAME}-setup"
 !macro checkFolder _OK
   Push $1
   Push $2
   StrCpy ${_OK} 1
   ReadRegStr $1 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ReadRegStr $2 HKCU "${UNFINISHED_KEY}" Folder
+  ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${AndIf} ${FileExists} "$INSTDIR\resources\app.asar"
+    StrCpy $1 $INSTDIR
+  ${EndIf}
   ${If} $1 != $INSTDIR
-  ${AndIfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-  ${AndIfNot} ${FileExists} "$INSTDIR\resources\app.asar"
-  ${AndIfNot} ${FileExists} "$INSTDIR\chrome_100_percent.pak"
+  ${AndIf} $2 != $INSTDIR
     FindFirst $1 $2 "$INSTDIR\*.*"
     ${DoWhile} $2 != ""
       ${If} $2 != "."
@@ -38,18 +42,42 @@
 !macroend
 
 ; The template also closes programs in folders whose name only starts the same, and fails on an apostrophe.
+; Returns 10 if FlowRead runs and 11 if not. Without PowerShell, a program file that cannot be opened is running.
 !macro folderProcesses _ACTION _RETURN
-  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$p = @(Get-CimInstance Win32_Process | ? { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLOWREAD_FOLDER, 'OrdinalIgnoreCase') }); ${_ACTION}; if ($$p.Count) { exit 0 } else { exit 1 }"`
+  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$ErrorActionPreference = 'Stop'; $$p = @(Get-CimInstance Win32_Process | ? { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:FLOWREAD_FOLDER, 'OrdinalIgnoreCase') }); ${_ACTION}; if ($$p.Count) { exit 10 } else { exit 11 }"`
   Pop ${_RETURN}
+  ${If} ${_RETURN} != 10
+  ${AndIf} ${_RETURN} != 11
+    StrCpy ${_RETURN} 11
+    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ClearErrors
+      FileOpen $R2 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" a
+      ${If} ${Errors}
+        StrCpy ${_RETURN} 10
+      ${Else}
+        FileClose $R2
+      ${EndIf}
+      ClearErrors
+    ${EndIf}
+  ${EndIf}
 !macroend
 
+; Runs right before setup changes anything, whatever pages were shown.
 !macro customCheckAppRunning
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro checkFolder $R0
+    ${If} $R0 == 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "This folder already holds other files. Run Setup again and choose another folder." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  !endif
   System::Call 'kernel32::SetEnvironmentVariable(t "FLOWREAD_FOLDER", t "$INSTDIR\")'
   ${If} ${isUpdated}
     Sleep 1000
   ${EndIf}
   !insertmacro folderProcesses "" $R0
-  ${If} $R0 == 0
+  ${If} $R0 == 10
     ${IfNot} ${isUpdated}
       MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK closeApp
       Quit
@@ -58,10 +86,10 @@
     DetailPrint "$(appClosing)"
     StrCpy $R1 0
     ${Do}
-      !insertmacro folderProcesses "$$p | % { Stop-Process -Force -Id $$_.ProcessId }" $R0
+      !insertmacro folderProcesses "$$p | % { Stop-Process -Force -ErrorAction SilentlyContinue -Id $$_.ProcessId }" $R0
       Sleep 500
       !insertmacro folderProcesses "" $R0
-      ${If} $R0 != 0
+      ${If} $R0 == 11
         ${ExitDo}
       ${EndIf}
       IntOp $R1 $R1 + 1
@@ -72,6 +100,13 @@
       ${EndIf}
     ${Loop}
   ${EndIf}
+  !ifndef BUILD_UNINSTALLER
+    WriteRegStr HKCU "${UNFINISHED_KEY}" Folder $INSTDIR
+  !endif
+!macroend
+
+!macro customInstall
+  DeleteRegKey HKCU "${UNFINISHED_KEY}"
 !macroend
 
 !macro customUnInit
@@ -129,6 +164,7 @@
 
 !macro customUnInstall
   ${IfNot} ${isUpdated}
+    DeleteRegKey HKCU "${UNFINISHED_KEY}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "!${APP_PACKAGE_NAME}-recovery"
     RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}-recovery"
     RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
