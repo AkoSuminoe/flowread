@@ -1,41 +1,48 @@
 const path = require('path');
 const { app } = require('electron');
-const folders = [__dirname];
-if (app.isPackaged) folders.push(process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(app.getPath('exe')));
-if (!process.env.FLOWREAD_NO_DOTENV) require('dotenv').config({ path: folders.filter(Boolean).map(dir => path.join(dir, '.env')), quiet: true });
 
-// The folder name predates the FlowRead name; changing it would lose saved scripts.
-app.setPath('userData', process.env.FLOWREAD_USER_DATA || path.join(app.getPath('appData'), 'presenter-notes-overlay'));
-
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
+const probe = process.argv.find(arg => arg.startsWith('--startup-check='));
+if (process.argv.includes('--recover')) {
+  require('./main/updater/helper').startHelper(app);
+} else if (probe) {
+  require('./main/updater/startup').startupCheck(require('electron'), probe.slice('--startup-check='.length))
+    .catch(() => app.exit(1));
+} else {
+  start().catch(() => app.exit(1));
 }
 
-const { ctx } = require('./main/context');
-const { loadSettings, flushSettings } = require('./main/settings-store');
-const { createWindow } = require('./main/window');
-const { applyBindings, stopBindings } = require('./main/bindings');
-const { setupMediaHandlers } = require('./main/media');
-const { abortAssistant } = require('./main/assistant');
-const { stopStt } = require('./main/ipc');
+async function start() {
+  const updates = require('./main/updater/integration').integration(app);
+  if (await updates.resume() || !app.requestSingleInstanceLock()) return app.quit();
 
-app.whenReady().then(() => {
-  if (process.platform === 'darwin' && app.dock) app.dock.hide();
-  loadSettings();
-  setupMediaHandlers();
-  createWindow();
-  applyBindings();
-});
+  const folders = [__dirname];
+  if (app.isPackaged) folders.push(process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(app.getPath('exe')));
+  if (!process.env.FLOWREAD_NO_DOTENV) require('dotenv').config({ path: folders.filter(Boolean).map(dir => path.join(dir, '.env')), quiet: true });
 
-app.on('second-instance', () => {
-  if (ctx.win) { ctx.win.showInactive(); }
-});
+  const { loadSettings, flushSettings } = require('./main/settings-store');
+  const { createWindow } = require('./main/window');
+  const { applyBindings, stopBindings } = require('./main/bindings');
+  const { setupMediaHandlers } = require('./main/media');
+  const { abortAssistant } = require('./main/assistant');
+  const { stopStt } = require('./main/ipc');
 
-app.on('will-quit', () => {
-  flushSettings();
-  stopBindings();
-  stopStt();
-  abortAssistant();
-});
+  app.whenReady().then(() => {
+    if (process.platform === 'darwin' && app.dock) app.dock.hide();
+    loadSettings();
+    updates.start();
+    setupMediaHandlers();
+    createWindow();
+    applyBindings();
+  });
 
-app.on('window-all-closed', () => app.quit());
+  app.on('second-instance', updates.show);
+
+  app.on('will-quit', () => {
+    flushSettings();
+    stopBindings();
+    stopStt();
+    abortAssistant();
+  });
+
+  app.on('window-all-closed', () => app.quit());
+}

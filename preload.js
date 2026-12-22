@@ -1,5 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const checking = process.argv.includes('--flowread-probe');
+let bindingsLoaded = false;
+if (checking) {
+  const fail = () => ipcRenderer.send('startup:error');
+  window.addEventListener('error', fail, true);
+  window.addEventListener('unhandledrejection', fail);
+}
+
 // Every on*() returns an unsubscribe function.
 const event = (channel) => (cb) => {
   const fn = (_e, ev) => cb(ev);
@@ -8,7 +16,29 @@ const event = (channel) => (cb) => {
 };
 
 contextBridge.exposeInMainWorld('overlay', {
-  getConfig: () => ipcRenderer.invoke('config:get'),
+  getConfig: async () => {
+    const config = await ipcRenderer.invoke('config:get');
+    // boot() ends with startAudio(), which requests config after refreshBindings().
+    if (checking && bindingsLoaded) setTimeout(() => ipcRenderer.send('startup:booted'), 0);
+    return config;
+  },
+  updates: {
+    get: () => ipcRenderer.invoke('updates:get'),
+    check: () => ipcRenderer.invoke('updates:check'),
+    download: () => ipcRenderer.invoke('updates:download'),
+    cancel: () => ipcRenderer.invoke('updates:cancel'),
+    retry: () => ipcRenderer.invoke('updates:retry'),
+    install: () => ipcRenderer.invoke('updates:install'),
+    reveal: () => ipcRenderer.invoke('updates:reveal'),
+    openReleases: () => ipcRenderer.invoke('updates:openReleases'),
+    whatsNew: () => ipcRenderer.invoke('updates:whatsNew'),
+    dismissWhatsNew: () => ipcRenderer.invoke('updates:dismissWhatsNew'),
+    changelog: () => ipcRenderer.invoke('updates:changelog'),
+    setPrefs: partial => ipcRenderer.invoke('updates:setPrefs', partial),
+    onStatus: event('updates:status'),
+    busy: value => ipcRenderer.send('updates:busy', !!value),
+    setBusy: value => ipcRenderer.send('updates:busy', !!value),
+  },
   onCommand: (cb) => {
     const fn = (_e, name, arg) => cb(name, arg);
     ipcRenderer.on('command', fn);
@@ -53,7 +83,11 @@ contextBridge.exposeInMainWorld('overlay', {
   },
 
   bindings: {
-    get: () => ipcRenderer.invoke('bindings:get'),
+    get: async () => {
+      const info = await ipcRenderer.invoke('bindings:get');
+      bindingsLoaded = true;
+      return info;
+    },
     // accel: string = assign, null = clear, '__default__' = back to default
     set: (id, accel) => ipcRenderer.invoke('bindings:set', id, accel),
     resetAll: () => ipcRenderer.invoke('bindings:resetAll'),

@@ -1,0 +1,72 @@
+const path = require('path');
+const { fs, inspect, verify, invalid } = require('./files');
+const { offline } = require('./feed');
+
+async function downloadPortable({ exe, url, info, signal, progress, verifying, fetch = (...args) => require('electron').net.fetch(...args) }) {
+  const file = path.join(path.dirname(exe), info.name);
+  const part = file + '.part';
+  const tagFile = part + '.etag';
+  if (path.resolve(file).toLowerCase() === path.resolve(exe).toLowerCase()) throw new Error('The file is in use.');
+  for (const name of [file, part, tagFile]) {
+    const stat = inspect(name);
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Cannot replace a linked file.');
+  }
+  if (fs.existsSync(file)) {
+    verifying();
+    await verify(file, info, signal);
+    return file;
+  }
+
+  let offset = inspect(part)?.size || 0;
+  const tag = fs.existsSync(tagFile) ? fs.readFileSync(tagFile, 'utf8') : '';
+  if (offset > info.size || !tag || tag.startsWith('W/')) offset = 0;
+  while (offset < info.size) {
+    const headers = offset ? { Range: 'bytes=' + offset + '-', 'If-Range': tag } : {};
+    const response = await fetch(url, { signal, headers, cache: 'no-store' }).catch(() => { throw offline(); });
+    const etag = response.headers.get('etag') || '';
+    if (response.status === 200) offset = 0;
+    else if (response.status === 206 && offset) {
+      if (etag && etag !== tag) {
+        await response.body.cancel();
+        offset = 0;
+        continue;
+      }
+      const range = 'bytes ' + offset + '-' + (info.size - 1) + '/' + info.size;
+      if (response.headers.get('content-range') !== range) {
+        await response.body.cancel();
+        throw offline();
+      }
+    } else {
+      await response.body?.cancel();
+      throw offline();
+    }
+
+    const handle = await fs.promises.open(part, offset ? 'a' : 'w');
+    try {
+      if (!offset) fs.writeFileSync(tagFile, etag);
+      for await (const chunk of response.body) {
+        signal?.throwIfAborted();
+        if ((offset += chunk.length) > info.size) throw invalid();
+        await handle.writeFile(chunk);
+        progress(offset, info.size);
+      }
+      await handle.sync();
+    } catch (err) {
+      if (err instanceof TypeError || err.code === 'ECONNRESET') throw offline();
+      throw err;
+    } finally { await handle.close(); }
+    if (offset !== info.size) throw offline();
+  }
+  verifying();
+  try { await verify(part, info, signal); }
+  catch (err) {
+    if (err.code === 'verification') fs.unlinkSync(part);
+    throw err;
+  }
+  signal?.throwIfAborted();
+  fs.renameSync(part, file);
+  fs.rmSync(tagFile, { force: true });
+  return file;
+}
+
+module.exports = { downloadPortable };
