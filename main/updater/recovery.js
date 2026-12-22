@@ -85,6 +85,7 @@ function createRecovery({
     if (old && old.stage !== 'done') throw new Error('An update is already in progress.');
     if (compareVersions(job.to, from) <= 0 || !await registry.matches(folder)) throw new Error('Cannot install here.');
     fs.mkdirSync(dir, { recursive: true });
+    await keepUserFiles(job); // Whatever an earlier job could not put back. The copy is replaced below.
     const temp = previous + '.new';
     clear(temp);
     walk(folder, temp);
@@ -155,9 +156,16 @@ function createRecovery({
   }
 
   // The installer replaces the whole folder, but a .env placed there belongs to the user.
-  function keepUserFiles(job) {
-    const saved = path.join(previous, '.env'), live = path.join(job.folder, '.env');
-    if (inspect(saved)?.isFile() && inspect(job.folder) && !inspect(live)) fs.copyFileSync(saved, live);
+  async function keepUserFiles({ folder }) {
+    const saved = path.join(previous, '.env'), live = path.join(folder, '.env');
+    if (!inspect(saved)?.isFile() || !await registry.matches(folder)) return;
+    await patiently(() => { if (!inspect(live)) fs.copyFileSync(saved, live); });
+  }
+
+  // A rollback needs a second copy of the app on its drive.
+  function roomToReturn({ folder }) {
+    const { bavail, bsize } = fs.statfsSync(folder);
+    return bavail * bsize > 500 * 1024 ** 2;
   }
 
   function tidy(job) {
@@ -170,7 +178,7 @@ function createRecovery({
   }
 
   return {
-    dir, registry, helper, previous, record, read, restore, keepUserFiles, tidy, prepare, resume, launch, result, request,
+    dir, registry, helper, previous, record, read, restore, keepUserFiles, roomToReturn, tidy, prepare, resume, launch, result, request,
     snapshot: job => patiently(() => copyData(dir, job.userData, false)),
     consumeResult: () => fs.rmSync(result, { force: true }),
   };

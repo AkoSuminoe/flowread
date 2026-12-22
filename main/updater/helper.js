@@ -33,8 +33,8 @@ async function recover(recovery, {
   }
 
   async function close() {
+    try { await recovery.keepUserFiles(job); } catch { /* The copy stays; the next update tries again. */ }
     stage('done');
-    try { recovery.keepUserFiles(job); } catch { /* The copy stays in the recovery folder. */ }
     recovery.tidy(job);
     await registry.disarm();
     if (job.restart || readJson(request) === job.id) await recovery.launch(executable, []);
@@ -79,6 +79,8 @@ async function recover(recovery, {
   if (job.stage === 'snapshotted') {
     try { await checkInstaller(); }
     catch { return await finish(false, 'Could not verify the installer. Nothing was changed.', true); }
+    if (!recovery.roomToReturn(job)) return await finish(false, 'There is not enough disk space to update. Nothing was changed.', true);
+    if (superseded()) return await close();
     stage('installing');
     try {
       await run(job.installer, ['/S', '--updated'], 300000);

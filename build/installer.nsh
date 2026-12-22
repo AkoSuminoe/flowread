@@ -24,8 +24,11 @@
   ${AndIf} ${FileExists} "$INSTDIR\resources\app.asar"
     StrCpy $1 $INSTDIR
   ${EndIf}
+  ${If} $2 == $INSTDIR
+  ${AndIf} ${FileExists} "$INSTDIR\chrome_100_percent.pak"
+    StrCpy $1 $INSTDIR ; Setup's own unfinished files, not a folder that was emptied and used for something else.
+  ${EndIf}
   ${If} $1 != $INSTDIR
-  ${AndIf} $2 != $INSTDIR
     FindFirst $1 $2 "$INSTDIR\*.*"
     ${DoWhile} $2 != ""
       ${If} $2 != "."

@@ -189,6 +189,31 @@ test('a job that an installation by hand has overtaken changes nothing', async t
   }
 });
 
+test('too little room for a rollback, or a newer version at the last moment, stops before setup', async t => {
+  for (const reason of ['space', 'newer']) {
+    const { recovery: r, deps, job, runs, executable } = await prepare(t);
+    if (reason === 'space') r.roomToReturn = () => false;
+    else {
+      const versions = ['2.0.0', '2.0.5'];
+      r.registry.installed = () => ({ folder: job.folder, version: versions.length > 1 ? versions.shift() : versions[0] });
+    }
+    await recover(r, deps);
+    assert.deepEqual([r.read().stage, runs.length, fs.readFileSync(executable, 'utf8')], ['done', 0, 'old'], reason);
+  }
+});
+
+test('keys that could not be put back are put back before the next update', async t => {
+  const { recovery: r, deps, job, options } = await prepare(t);
+  fs.writeFileSync(path.join(r.previous, '.env'), 'KEY=1');
+  const copy = t.mock.method(fs, 'copyFileSync', () => { throw Object.assign(new Error(), { code: 'EIO' }); });
+  r.record({ ...job, stage: 'committed' });
+  await recover(r, deps);
+  assert.equal(fs.readFileSync(path.join(r.previous, '.env'), 'utf8'), 'KEY=1');
+  copy.mock.restore();
+  await r.prepare(options);
+  assert.equal(fs.readFileSync(path.join(job.folder, '.env'), 'utf8'), 'KEY=1');
+});
+
 test('an installer that finished before the helper stopped is checked, not undone', async t => {
   const { recovery: r, deps, job, install, executable } = await prepare(t);
   await r.snapshot(job);

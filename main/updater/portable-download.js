@@ -7,14 +7,14 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, d
   const part = file + '.part';
   const tagFile = part + '.etag';
   if (path.resolve(file).toLowerCase() === path.resolve(exe).toLowerCase()) throw new Error('The file is in use.');
-  for (const name of [file, file + '.old', part, tagFile]) {
+  for (const name of [file, part, tagFile]) {
     const stat = inspect(name);
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error('Cannot replace a linked file.');
   }
   if (fs.existsSync(file)) {
     verifying();
     try { await verify(file, info, signal); return file; }
-    catch (err) { if (err.code !== 'verification') throw err; } // Usually an unfinished copy. Kept as .old below.
+    catch (err) { if (err.code !== 'verification') throw err; } // Usually an unfinished copy. Kept under another name below.
     downloading();
   }
 
@@ -72,7 +72,7 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, d
     throw err;
   }
   signal?.throwIfAborted();
-  if (inspect(file)) insist(() => fs.renameSync(file, file + '.old'));
+  if (inspect(file)) insist(() => fs.renameSync(file, file + '.old-' + Date.now()));
   insist(() => fs.renameSync(part, file));
   fs.rmSync(tagFile, { force: true });
   return file;

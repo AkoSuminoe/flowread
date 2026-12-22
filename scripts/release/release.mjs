@@ -104,13 +104,13 @@ async function watch(tag, sha) {
 async function release() {
   console.log('Current version: ' + current);
   const head = preflight();
+  const originals = files.map(file => readFileSync(file, 'utf8')); // As committed, before any question.
   const version = await chooseVersion();
   if (updater.compareVersions(version, current) < 0) throw new Error('Cannot release an older version.');
   const tag = 'v' + version;
   if (hasTag(tag)) throw new Error('Tag already exists: ' + tag);
   if (apiNames('/releases?per_page=100', '.[].tag_name').includes(tag)) throw new Error('Release already exists: ' + tag);
 
-  const originals = files.map(file => readFileSync(file, 'utf8'));
   const updated = originals.slice(0, 2).map(text => {
     const data = JSON.parse(text);
     data.version = version;

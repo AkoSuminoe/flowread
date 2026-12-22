@@ -265,6 +265,7 @@ const all = [
     await until(() => !existsSync(asar), 'the old files to be gone', 20000, 20);
     for (let i = 0; i < 5 && processes().length; i++) { kill(); await sleep(300); }
     const before = existsSync(app0);
+    assert.notEqual(installed(), '2.1.0', 'setup must be stopped before it finishes');
     const command = reg(RUN_ONCE, `!${APP.name}-recovery`);
     assert.ok(command, 'recovery is registered for the next login');
     const [, file, args] = /^"([^"]+)"\s*(.*)$/.exec(command);

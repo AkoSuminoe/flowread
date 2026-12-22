@@ -81,5 +81,6 @@ test('an unfinished copy from elsewhere is replaced, a silent server ends the do
   const steps = [];
   await job.download({ downloading: () => steps.push('again'), progress: () => steps.push('data') });
   assert.equal(steps[0], 'again');
-  assert.equal(fs.readFileSync(job.file + '.old', 'utf8'), 'half', 'a file someone put there is kept');
+  const kept = fs.readdirSync(path.dirname(job.file)).find(f => f.includes('.old-'));
+  assert.equal(fs.readFileSync(path.join(path.dirname(job.file), kept), 'utf8'), 'half', 'a file someone put there is kept');
 });
