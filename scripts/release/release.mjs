@@ -5,12 +5,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import updater from '../../main/updater/manifest.js';
-import { moveUnreleased, nextVersion, releaseNotes } from './lib.mjs';
+import { linkDownloads, moveUnreleased, nextVersion, releaseNotes } from './lib.mjs';
 import { version as current } from './manifest.mjs';
 import { repository } from './public.mjs';
 
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
-const files = ['package.json', 'package-lock.json', 'CHANGELOG.md'];
+const files = ['package.json', 'package-lock.json', 'CHANGELOG.md', 'README.md'];
 const { values: options } = parseArgs({ options: {
   'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, version: { type: 'string' },
 } });
@@ -117,7 +117,7 @@ async function release() {
     if (data.packages) data.packages[''].version = version;
     return version === current ? text : JSON.stringify(data, null, 2) + '\n';
   });
-  updated.push(await changelog(originals[2], version));
+  updated.push(await changelog(originals[2], version), linkDownloads(originals[3], version));
   console.log(tag + '\n' + releaseNotes(updated[2], version).notes);
   const changed = files.filter((file, i) => originals[i] !== updated[i]);
   console.log(changed.length ? 'Files to update: ' + changed.join(', ') : 'Tag the current commit.');

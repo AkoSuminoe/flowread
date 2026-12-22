@@ -51,3 +51,9 @@ export function moveUnreleased(text, version, date, draft = '') {
   releaseNotes(result, version);
   return result;
 }
+
+// Download links and file names in the README always name the newest stable release.
+export function linkDownloads(text, version) {
+  if (version.includes('-')) return text;
+  return text.replace(/(releases\/download\/v|FlowRead-(?:Setup|Portable)-)\d+\.\d+\.\d+(?=[/.])/g, '$1' + version);
+}

@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-343946?style=flat)
 ![Electron 45](https://img.shields.io/badge/Electron-45-4FA8A8?style=flat)
 ![Vanilla ES modules](https://img.shields.io/badge/UI-vanilla_ES_modules-343946?style=flat)
-![Tests: 42 unit, 40 end to end](https://img.shields.io/badge/tests-42_unit_%7C_40_end_to_end-4FA8A8?style=flat)
+![Tests: 88 unit, 50 end to end](https://img.shields.io/badge/tests-88_unit_%7C_50_end_to_end-4FA8A8?style=flat)
 
 **[Download for Windows](https://github.com/AkoSuminoe/flowread/releases/latest)** · installer or portable · free
 
@@ -76,9 +76,10 @@ No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript 
 
 | Suite | What it proves |
 |---|---|
-| **Unit** · `npm test` | 42 tests, including replays of real speech recognition output |
+| **Unit** · `npm test` | 88 tests, including replays of real speech recognition output |
 | **Simulation** · `npm run test:sim` | Thousands of imperfect readings; any false jump on an ordinary script fails the run |
-| **End to end** · `npm run test:e2e` | 40 tests that drive the real app, with a fake microphone and real screen captures |
+| **End to end** · `npm run test:e2e` | 50 tests that drive the real app, with a fake microphone and real screen captures |
+| **Updates** · `npm run test:update` | 13 scenarios with real installers: update, corrupted file, wrong signature, crash with rollback, power loss halfway, uninstall |
 
 **Stack:** Electron 45 · JavaScript · WebSockets · Deepgram · Win32 through koffi · node:test · Playwright · electron-builder
 
@@ -88,7 +89,9 @@ No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript 
 
 ## Download
 
-**[Download FlowRead for Windows](https://github.com/AkoSuminoe/flowread/releases/latest)** (64-bit, Windows 10 version 2004 or later recommended). Nothing else has to be installed.
+**[Download Setup](https://github.com/AkoSuminoe/flowread/releases/download/v2.1.0/FlowRead-Setup-2.1.0.exe)** · **[Download Portable](https://github.com/AkoSuminoe/flowread/releases/download/v2.1.0/FlowRead-Portable-2.1.0.exe)** · [All releases](https://github.com/AkoSuminoe/flowread/releases)
+
+For 64-bit Windows (version 2004 of Windows 10 or later recommended). Nothing else has to be installed.
 
 | | Setup | Portable |
 |---|---|---|

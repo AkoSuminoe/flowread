@@ -1,4 +1,4 @@
-// Builds real installers of a separate test app ("FlowRead Update Test") with its own identity, folders, feed and key.
+// Builds real installers of separate test apps ("FlowRead Test …") with its own identity, folders, feed and key.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -42,6 +42,10 @@ export async function buildApp(dir, version, { targets = ['nsis'], change } = {}
   writeFileSync(path.join(stage, 'CHANGELOG.md'), `# Changelog\n\n## ${version}\n\n- Notes for ${version}\n`);
   const yml = path.join(stage, 'build', 'app-update.yml');
   if (existsSync(yml)) writeFileSync(yml, readFileSync(yml, 'utf8').replaceAll('flowread-updater', `${APP.name}-updater`));
+  // The uninstaller can delete the data folder: it must never be the real one.
+  const nsh = path.join(stage, 'build', 'installer.nsh'), script = readFileSync(nsh, 'utf8');
+  if (!script.includes('presenter-notes-overlay')) throw new Error('installer.nsh no longer names the data folder');
+  writeFileSync(nsh, script.replaceAll('presenter-notes-overlay', APP.name));
   change?.(stage);
   symlinkSync(path.join(ROOT, 'node_modules'), link, 'junction');
   await new Promise((resolve, reject) => execFile(process.execPath, [path.join(ROOT, 'node_modules/electron-builder/cli.js'), '--win', '--projectDir', stage, `-c.directories.output=${out}`, '--publish', 'never'],
