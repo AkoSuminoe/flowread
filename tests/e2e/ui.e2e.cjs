@@ -103,6 +103,16 @@ suite([
     await t.say('sentence 0 has exactly ten words', true);
     assert.ok(await t.pointer() >= 5);
   }],
+  ['the light tells whether the app listens, also in Assist without voice pacing', { script: SCRIPT, storage: { pacing: 'scroll' } }, async (t) => {
+    const light = () => t.page.evaluate(() => document.getElementById('dot').dataset.state);
+    await sleep(500);
+    assert.deepEqual([await light(), t.listening()], ['off', false]);
+    await t.command('toggle-mode');
+    await t.connected();
+    await until(async () => await light() === 'live', 'the light in Assist');
+    await t.command('toggle-mode');
+    await until(async () => await light() === 'off', 'the light to go out');
+  }],
   ['the global wheel scrolls whatever is open', { script: Array.from({ length: 80 }, (_, i) => `Line ${i} of a long script.`).join('\n') }, async (t) => {
     const top = (sel) => t.page.evaluate((s) => document.querySelector(s).scrollTop, sel);
     const moves = async (sel, what) => { const before = await top(sel); await t.command('wheel', 2); await until(async () => await top(sel) > before + 60, what); };

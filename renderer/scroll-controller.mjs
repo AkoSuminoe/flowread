@@ -15,6 +15,11 @@ function stop() {
 
 function suspend() {
   stop();
+  hold();
+}
+
+// Your own scrolling wins for a moment.
+function hold() {
   target = undefined;
   manualUntil = performance.now() + 2500;
   manualPointer = doc.pointer;
@@ -25,6 +30,11 @@ export function manualScroll(deltaPx) {
   const root = $('follow');
   const position = glide?.position ?? root.scrollTop;
   const goal = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, (glide?.goal ?? position) + deltaPx));
+  if (glide && !reduced()) { // Only the goal moves: a fast wheel must not hold back the next frame.
+    glide.goal = goal;
+    hold();
+    return;
+  }
   suspend();
   if (reduced()) {
     root.scrollTop = goal;
@@ -55,8 +65,11 @@ export function glideBox(box, deltaPx) {
   const running = boxGlide?.box === box ? boxGlide : null;
   const position = running?.position ?? box.scrollTop;
   const goal = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, (running?.goal ?? position) + deltaPx));
-  if (boxGlide) cancelAnimationFrame(boxGlide.frame);
-  boxGlide = null;
+  if (running && !reduced()) {
+    running.goal = goal;
+    return goal;
+  }
+  stopBox();
   if (reduced()) {
     box.scrollTop = goal;
     return goal;
@@ -68,6 +81,11 @@ export function glideBox(box, deltaPx) {
   };
   g.frame = requestAnimationFrame(step);
   return goal;
+}
+
+function stopBox() {
+  if (boxGlide) cancelAnimationFrame(boxGlide.frame);
+  boxGlide = null;
 }
 
 // One turn of the wheel moves about two and a half lines, whatever the text size.
@@ -87,6 +105,9 @@ function wordAtReadingLine() {
     if (top + height / 2 + halfLine < y) low = mid + 1;
     else high = mid;
   }
+  // Below the last line the search ends on its last word.
+  const { top } = wordBox(low);
+  while (low > 0 && Math.abs(wordBox(low - 1).top - top) < halfLine) low--;
   return low;
 }
 
@@ -140,11 +161,14 @@ export function scheduleScroll(instant = false, explicit = false) {
     marker.style.top = (top - 3) + 'px';
     marker.style.height = (height + 6) + 'px';
   }
-  if (isManual()) {
+  if (instant && state.pacing === 'scroll') {
+    // The layout changed and nothing else will bring your place back to the reading line.
+    if (glide) return;
+    manualUntil = 0;
+  } else if (isManual()) {
     manualPointer = doc.pointer;
     return;
-  }
-  if (manualPointer === doc.pointer) return;
+  } else if (manualPointer === doc.pointer) return;
   manualPointer = undefined;
   const next = Math.max(0, top + height / 2 - root.clientHeight * readingRatio());
   if (!instant && next === target && !(motion && reduced())) return;
@@ -164,6 +188,7 @@ export function scheduleScroll(instant = false, explicit = false) {
 
 window.addEventListener('wheel', event => {
   if ($('follow')?.contains(event.target)) suspend();
+  if (boxGlide?.box.contains(event.target)) stopBox();
 }, { passive: true, capture: true });
 // Without speech or a set speed, your own scrolling decides where you are in the script.
 window.addEventListener('scroll', event => {

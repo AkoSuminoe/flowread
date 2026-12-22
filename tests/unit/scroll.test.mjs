@@ -240,3 +240,54 @@ test('scroll pacing keeps the place at the reading line and has nothing to play'
   assert.deepEqual([follow.nextPacing(), (follow.setPacing('timed'), follow.nextPacing()), (follow.setPacing('scroll'), follow.nextPacing())], ['timed', 'scroll', 'voice']);
   events.pagehide();
 });
+
+test('a fast wheel moves as smoothly as a slow one', () => {
+  follow.setPacing('voice');
+  const box = { scrollTop: 0, scrollHeight: 9000, clientHeight: 300 };
+  const moved = every => {
+    settle();
+    root.scrollTop = box.scrollTop = 0;
+    for (let ms = 0; ms < 160; ms += every) {
+      manualScroll(2.5 * every);
+      glideBox(box, 2.5 * every);
+      clock.step(every);
+    }
+    return [root.scrollTop, box.scrollTop];
+  };
+  const [slow, often] = [moved(16), moved(1)];
+  for (const i of [0, 1]) assert.ok(often[i] > 0.8 * slow[i], `${often} compared with ${slow}`);
+  settle();
+});
+
+test('normal scrolling ends a glide in another box', () => {
+  const box = { scrollTop: 0, scrollHeight: 900, clientHeight: 300, contains: target => target === box };
+  glideBox(box, 200);
+  clock.step(16);
+  events.wheel({ target: box });
+  box.scrollTop = 150;
+  settle();
+  assert.equal(box.scrollTop, 150);
+});
+
+test('in scroll pacing a new layout brings the place back to the reading line, at any time', () => {
+  state.script = 'A sentence. '.repeat(50);
+  Object.assign(doc, parseScript(state.script));
+  follow.scriptLoaded();
+  follow.setPacing('scroll');
+  for (const wait of [0, 5000]) {
+    root.scrollTop = 340;
+    events.wheel({ target: root });
+    events.scroll({ target: root });
+    const top = 120 + Math.floor(doc.pointer / 2) * 34 + 10 - 500 * 0.26;
+    clock.step(wait);
+    root.scrollTop = 900; // as if larger text had moved everything
+    events.resize();
+    assert.deepEqual([root.scrollTop, doc.pointer], [top, 20]);
+  }
+  root.scrollTop = 4500;
+  events.wheel({ target: root });
+  events.scroll({ target: root });
+  assert.equal(doc.pointer, 98, 'below the end: the first word of the last line');
+  follow.setPacing('voice');
+  events.pagehide();
+});

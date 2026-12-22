@@ -287,7 +287,9 @@ function syncStatusDot() {
   const dot = $('dot');
   if (!dot) return;
   let dotState = 'off';
-  if (lastPlayback.pacing === 'scroll') {
+  if (state.mode !== 'follow' && lastPlayback.pacing !== 'voice') {
+    dotState = lastAudioStatus; // Assist listens whatever the pacing is.
+  } else if (lastPlayback.pacing === 'scroll') {
     dotState = 'off';
   } else if (lastPlayback.pacing === 'timed') {
     if (lastPlayback.status === 'running') dotState = 'live';
@@ -435,6 +437,7 @@ export function setMode(mode) {
   store.set('mode', mode);
   renderChrome();
   emit('mode');
+  syncStatusDot();
   if (mode === 'follow') emit('view');
   else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
 }

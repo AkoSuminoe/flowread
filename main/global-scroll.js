@@ -6,9 +6,9 @@ const { SCROLL_KEYS, saveSettings } = require('./settings-store');
 const { createCaptureProtection } = require('./capture-protection');
 
 const KEYS = { shift: 0x10, ctrl: 0x11, alt: 0x12, win: 0x5b, rightWin: 0x5c };
-const WM_MOUSEWHEEL = 0x20a, UNASSIGNED_KEY = 0xe8, SIZE = 26;
+const WM_MOUSEWHEEL = 0x20a, UNASSIGNED_KEY = 0xe8, SIZE = 26, RENEW_MS = 500;
 
-let api, hook, poll, mover, marker, protection, scrolled = false, problem = null;
+let api, hook, hookedAt, poll, mover, marker, protection, scrolled = false, problem = null;
 
 function load() {
   const koffi = require('koffi');
@@ -20,7 +20,7 @@ function load() {
   const instance = koffi.load('kernel32.dll').func('void * __stdcall GetModuleHandleW(str16)')(null);
   const callback = koffi.register((code, message, info) => {
     try {
-      if (code >= 0 && message === WM_MOUSEWHEEL && held()) {
+      if (code >= 0 && message === WM_MOUSEWHEEL && wanted()) {
         turn(koffi.decode(info, Info).data >> 16);
         return 1; // The app under the pointer never sees it.
       }
@@ -41,15 +41,25 @@ function held() {
   return ['shift', 'ctrl', 'alt'].every(name => down(name) === wanted.includes(name)) && !down('win') && !down('rightWin');
 }
 
+// Only while someone can see the script move. Asked again for every turn, so nothing waits for the next poll.
+function wanted() {
+  const { win } = ctx;
+  return held() && !ctx.capturing && !!win && win.isVisible() && !win.webContents.isCrashed();
+}
+
 function turn(delta) {
   if (!scrolled) {
     scrolled = true;
-    // Releasing Alt on its own opens the menu bar of many apps. A key that does nothing prevents that.
-    api.press(UNASSIGNED_KEY, 0, 0, 0);
-    api.press(UNASSIGNED_KEY, 0, 2, 0);
-    setImmediate(showMark);
+    setImmediate(begin); // The mouse waits for this callback, so the slower work comes after it.
   }
   send('command', 'wheel', -delta / 120);
+}
+
+function begin() {
+  // Releasing Alt on its own opens the menu bar of many apps. A key that does nothing prevents that.
+  api.press(UNASSIGNED_KEY, 0, 0, 0);
+  api.press(UNASSIGNED_KEY, 0, 2, 0);
+  showMark();
 }
 
 // Recorders draw the real pointer, so it stays as it is. This mark beside it is hidden from them.
@@ -61,7 +71,6 @@ function createMarker() {
   marker.setIgnoreMouseEvents(true);
   marker.setAlwaysOnTop(true, 'screen-saver');
   protection = createCaptureProtection(marker, ({ enabled, state }) => { if (enabled && state !== 'on') hideMark(); });
-  marker.on('show', protection.schedule); // Windows can drop the setting a moment later; check again.
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="#111215" stroke="#4FA8A8" stroke-width="1.5"/>'
     + '<path d="M9 11l4-4 4 4M9 15l4 4 4-4" fill="none" stroke="#F3F5F7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   marker.loadURL('data:text/html,' + encodeURIComponent('<style>body{margin:0;overflow:hidden}svg{display:block}</style>' + svg)).catch(() => {});
@@ -78,7 +87,7 @@ function hideMark() {
 }
 
 function showMark() {
-  if (!hook || !scrolled || !marker || !held()) return;
+  if (!hook || !scrolled || !marker || !wanted()) return;
   const hide = ctx.settings.hideFromCapture;
   let last = {}, display;
   function follow() {
@@ -92,14 +101,19 @@ function showMark() {
       y: y + 14 + SIZE > b.y + b.height ? y - 14 - SIZE : y + 14, width: SIZE, height: SIZE,
     };
     marker.setBounds(place);
-    if (id !== display) marker.setBounds(place); // Another scale can mis-size it on the first call.
+    if (id !== display) {
+      marker.setBounds(place); // Another scale can mis-size it on the first call.
+      if (hide) protection.schedule();
+    }
     display = id;
   }
   follow();
   if (hide && protection.apply(true).state !== 'on') return; // Rather no mark than one in a recording.
   if (!hide) protection.apply(false);
   marker.showInactive();
+  marker.moveTop(); // Above always-on-top windows that opened after it.
   if (hide && protection.apply(true).state !== 'on') return hideMark();
+  if (hide) protection.schedule(); // Windows can drop the setting a moment later; check again.
   clearInterval(mover);
   mover = setInterval(follow, 16);
 }
@@ -111,26 +125,40 @@ function release() {
 }
 
 function watch() {
-  const active = held() && !ctx.capturing && ctx.win?.isVisible();
-  if (active && !hook) {
+  if (!wanted()) {
+    if (hook) release();
+  } else if (!hook || Date.now() - hookedAt > RENEW_MS) {
     if (!marker) createMarker(); // Slow, so before the hook: the mouse waits while the hook's thread works.
+    // Windows removes a hook without a word when this thread was once too busy, so a long hold renews it.
+    const old = hook;
     hook = api.hook();
+    hookedAt = Date.now();
+    if (old) api.unhook(old);
     problem = hook ? null : 'Windows did not allow FlowRead to use the wheel.';
-  } else if (!active && hook) release();
+    if (!hook) hideMark();
+  }
+}
+
+// Made ahead of time, so the first turn of the wheel does not wait for a new window.
+function prepare() {
+  if (poll && !marker && ctx.win) createMarker();
 }
 
 function start() {
   stop();
   problem = null;
-  if (process.platform !== 'win32' || ctx.settings.scrollKey === 'off') return;
+  if (process.platform !== 'win32' || ctx.settings.scrollKey === 'off') return marker?.destroy();
   try {
     api ||= load();
-    poll = setInterval(watch, 25);
+    poll = setInterval(watch, 15);
+    if (ctx.win?.webContents.isLoading()) ctx.win.webContents.once('did-finish-load', prepare);
+    else prepare();
   } catch { problem = 'Scrolling from other apps is not available.'; }
 }
 
 function stop() {
   clearInterval(poll);
+  poll = null;
   release();
 }
 

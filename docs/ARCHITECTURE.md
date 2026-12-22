@@ -46,11 +46,11 @@ The only module that changes `doc.pointer`.
 
 ## `renderer/scroll-controller.mjs`
 The only module that sets `scrollTop` on `#follow`. `scheduleScroll(instant = false)` keeps the current word's line on the reading line; `manualScroll(deltaPx)`; `isManual()`. `wheelStep(notches)` turns wheel steps into pixels and `glideBox(box, deltaPx)` glides any other list. A jump ends a glide.
-
-## `main/global-scroll.js`
-Sends `command wheel <notches>` while the keys in `settings.scrollKey` are held. The low-level mouse hook exists only during that time and swallows the wheel, so the app under the pointer stays still. The mark beside the pointer is its own window with the same capture protection; when Windows does not confirm the protection, it is not shown.
 Reading line position: `readingRatio()` returns `{ top: 0.12, upper: 0.26, center: 0.5 }[state.focusPos]`.
 It relies on reader-view for `wordBox(i)`.
+
+## `main/global-scroll.js`
+Sends `command wheel <notches>` while the keys in `settings.scrollKey` are held. The low-level mouse hook exists only during that time, is renewed every half second, and swallows the wheel, so the app under the pointer stays still. The mark beside the pointer is its own window with the same capture protection; when Windows does not confirm the protection, it is not shown.
 
 ## `renderer/reader-view.mjs`
 - `renderScript()` builds the DOM from `parseScript()` and fills `doc.words[i].el`, `doc.heads[i].el`, `doc.paras`, `doc.sentences`. Does not move the pointer.

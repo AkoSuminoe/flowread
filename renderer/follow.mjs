@@ -92,7 +92,9 @@ export function jumpTo(i) {
 }
 on('scrolled', i => {
   ensureScript();
-  if (tracker && i !== doc.pointer) setPointer(tracker.moveTo(i), 'scroll');
+  if (!tracker || i === doc.pointer) return;
+  setPointer(tracker.moveTo(i), 'scroll');
+  tracking();
 });
 export function nudge(n) { jumpTo(doc.pointer + n); }
 export function restart() { playback.restart(); jumpTo(0); }

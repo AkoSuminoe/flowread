@@ -174,6 +174,7 @@ function createWindow() {
     require('./assistant').abortAssistant();
     restore();
     hover(false);
+    hideMark();
   }
   wc.on('render-process-gone', resetRenderer);
   wc.on('did-start-loading', resetRenderer);

@@ -4,7 +4,7 @@ const { sleep, until } = require('./harness.cjs');
 
 // One test per defect found in the interface code review.
 const SCRIPT = '# Intro\nHello and welcome to this talk about focus. We begin now with a second sentence.\n\n# Next\nAnother slide begins here with more words to read aloud today.\n\n# Last\nThe end is near now.';
-const send = (t, channel, value) => t.app.evaluate(({ BrowserWindow }, [c, v]) => BrowserWindow.getAllWindows()[0].webContents.send(c, v), [channel, value]);
+const send = (t, channel, value) => t.app.evaluate(({ BrowserWindow }, [c, v]) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('/index.html')).webContents.send(c, v), [channel, value]);
 const bounds = (t) => t.win((w) => w.getBounds());
 
 suite([

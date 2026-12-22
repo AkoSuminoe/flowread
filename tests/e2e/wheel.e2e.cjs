@@ -66,7 +66,7 @@ suite([
       const other = await otherTop(t);
       assert.equal(await scriptTop(t), start);
 
-      hold(); await sleep(150);
+      hold(); await sleep(35); // As fast as a hand can go from the key to the wheel.
       assert.ok(!(await mark(t))?.shown, 'no mark before the wheel turns');
       for (let i = 0; i < 4; i++) { wheel(1); await sleep(60); }
       await sleep(700);
@@ -80,11 +80,19 @@ suite([
       wheel(-2); await sleep(600);
       assert.ok(await scriptTop(t) < moved - 80, 'and back up');
 
+      // Windows may drop the hook while the app is busy. It must come back during the same hold.
+      const busy = t.app.evaluate(() => { const end = Date.now() + 2500; while (Date.now() < end); });
+      for (let i = 0; i < 12; i++) { wheel(1); await sleep(150); }
+      await busy; await sleep(700);
+      const after = await otherTop(t);
+      wheel(3); await sleep(600);
+      assert.equal(await otherTop(t), after, 'the app below stays still again after a busy moment');
+
       release(); await sleep(150);
       assert.equal((await mark(t)).shown, false);
       const rest = await scriptTop(t);
       wheel(2);
-      await until(async () => await otherTop(t) > other + 100, 'normal scrolling after release');
+      await until(async () => await otherTop(t) > after + 100, 'normal scrolling after release');
       assert.equal(await scriptTop(t), rest);
     } finally { release(); back(); }
   }],
@@ -114,7 +122,7 @@ suite([
       assert.equal((await t.page.evaluate(() => window.overlay.wheel.set('off'))).key, 'off');
       const before = [await scriptTop(t), await otherTop(t)];
       hold(); await sleep(150); wheel(1); await sleep(500); release();
-      assert.equal((await mark(t)).shown, false);
+      assert.equal(await mark(t), null, 'its window is gone too');
       assert.equal(await scriptTop(t), before[0]);
     } finally { release(); back(); }
   }],

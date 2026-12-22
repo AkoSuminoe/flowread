@@ -57,7 +57,7 @@ async function installMock(t, { status = baseStatus(), whatsNew = null, changelo
     };
     globalThis.__updMock = m;
     const sendStatus = () => {
-      const w = BrowserWindow.getAllWindows()[0];
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('/index.html'));
       if (w && !w.isDestroyed()) w.webContents.send('updates:status', m.status);
     };
     const handle = (method, fn) => {
@@ -98,7 +98,7 @@ async function pushStatus(t, patch) {
       ...p,
       prefs: p.prefs ? { ...m.status.prefs, ...p.prefs } : m.status.prefs,
     };
-    const w = BrowserWindow.getAllWindows()[0];
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('/index.html'));
     if (w && !w.isDestroyed()) w.webContents.send('updates:status', m.status);
   }, patch);
   await sleep(60);
