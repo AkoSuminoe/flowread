@@ -109,10 +109,15 @@ const server = await serve();
 const offer = (...list) => { server.state.releases = list; server.state.log.length = 0; };
 
 const install = (version) => ['clean silent install: per user, shortcuts, uninstall entry', async () => {
+  // An old record of a folder that now belongs to another project, with keys of its own.
+  const stale = path.join(work, 'other project'); mkdirSync(stale, { recursive: true }); writeFileSync(path.join(stale, '.env'), 'SECRET=1');
+  execFileSync('reg', ['add', `HKCU\\Software\\${APP.guid}`, '/v', 'InstallLocation', '/d', stale, '/f'], { stdio: 'ignore' });
   // Letters outside the console code page and an apostrophe, as in many Windows user names. NSIS wants /D last and without quotes.
   const target = path.join(LOCALAPPDATA, 'Programs', `${APP.product} José O'Ğış`);
   execFileSync(builds[version].setup, ['/S', `/D=${target}`], { windowsVerbatimArguments: true });
   assert.equal(installDir(), target);
+  assert.ok(!existsSync(path.join(target, '.env')), 'nothing taken from the other project');
+  assert.equal(readFileSync(path.join(stale, '.env'), 'utf8'), 'SECRET=1');
   assert.equal(installed(), version);
   assert.ok(installDir().toLowerCase().startsWith(LOCALAPPDATA.toLowerCase()), installDir());
   assert.ok(existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)), 'Start menu entry');

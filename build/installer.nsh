@@ -118,6 +118,7 @@
       StrCpy $R0 $INSTDIR
     ${EndIf}
     ${If} ${FileExists} "$R0\.env"
+    ${AndIf} ${FileExists} "$R0\${APP_EXECUTABLE_FILENAME}"
       CreateDirectory "${KEPT_FILES}"
       ClearErrors
       CopyFiles /SILENT "$R0\.env" "${KEPT_FILES}\.env"
