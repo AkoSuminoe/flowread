@@ -1,7 +1,7 @@
 {
   "name": "presenter-notes-overlay",
-  "version": "1.0.0",
-  "description": "Always-on-top presenter notes overlay that is excluded from screen capture, with speech-following teleprompter and live Claude assistant.",
+  "version": "2.0.0",
+  "description": "Teleprompter overlay that follows your voice and stays out of screen recordings.",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -21,5 +21,63 @@
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1"
+  },
+  "productName": "FlowRead",
+  "author": "FlowRead",
+  "build": {
+    "appId": "com.flowread.app",
+    "productName": "FlowRead",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "main/**/*",
+      "renderer/**/*",
+      "styles/**/*",
+      "stt/**/*",
+      "scripts/sample.txt",
+      "package.json",
+      "!**/.env*",
+      "!**/*.{md,map,ts,mts,cts}"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node",
+      "**/node_modules/koffi/**",
+      "**/node_modules/@koromix/**",
+      "**/node_modules/uiohook-napi/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "FlowRead-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "FlowRead-Portable-${version}.${ext}"
+    }
   }
 }
