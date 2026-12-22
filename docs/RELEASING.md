@@ -17,7 +17,7 @@ Branch pushes and pull requests run lint, unit tests, simulations, end-to-end te
 
 A version tag runs the same checks after validating the version, changelog and main history. The build job launches the packaged app with a temporary profile. The release job checks the archive digest, signs the update description and compares every downloaded draft asset with the original. It publishes only after those checks pass. It then verifies all four files from their public links. The repository must allow public downloads.
 
-Protect the `release` environment with reviewers and restrict deployments to release tags. Review the tagged code before approval, including workflows, release scripts and updater files. Replace every `# PIN` action tag with its verified full commit SHA and keep the version as a comment before enabling releases.
+Protect the `release` environment with reviewers and restrict deployments to release tags. Review the tagged code before approval, including workflows, release scripts and updater files. Actions are pinned to full commit hashes; update the hash and the version comment together.
 
 ## Signing updates
 

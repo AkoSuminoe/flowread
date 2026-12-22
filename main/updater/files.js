@@ -5,7 +5,7 @@ const crypto = require('crypto');
 function readJson(file, fallback = null) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch (err) {
-    if (err.code !== 'ENOENT') throw err;
+    if (err.code !== 'ENOENT' && !(err instanceof SyntaxError)) throw err;
     return fallback;
   }
 }

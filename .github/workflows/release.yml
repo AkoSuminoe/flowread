@@ -18,11 +18,11 @@ jobs:
       digest: ${{ steps.upload.outputs.artifact-digest }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v5 # PIN
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v5 # PIN
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Check tag, branch and release notes
@@ -31,10 +31,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           git merge-base --is-ancestor HEAD origin/main
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run test:sim
-      - run: npm run test:e2e -- reading robust timed ui window
+      - run: npm run test:e2e -- reading robust timed ui updates window
       - name: Test real screen capture (optional, needs supported graphics and ffmpeg)
         continue-on-error: true
         run: npm run test:e2e -- capture
@@ -55,7 +56,7 @@ jobs:
           $env:FR_EXE = (Resolve-Path dist/win-unpacked/FlowRead.exe).Path
           node --input-type=commonjs -e "require('./tests/e2e/harness.cjs').launch().then(async t => { await t.close(); if (t.problems.length) throw Error(t.problems.join(' ')) })"
       - id: upload
-        uses: actions/upload-artifact@v4 # PIN
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: |
@@ -72,11 +73,11 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v5 # PIN
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5 # PIN
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false

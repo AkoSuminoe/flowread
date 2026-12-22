@@ -4,7 +4,7 @@ const { setTimeout: sleep } = require('timers/promises');
 
 const system = name => path.join(process.env.SystemRoot, 'System32', name);
 const runOnce = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
-const value = '!FlowReadUpdate';
+const value = '!' + require('../../package.json').name + '-recovery'; // The uninstaller removes it by this name.
 
 function launch(file, args) {
   return new Promise((resolve, reject) => {

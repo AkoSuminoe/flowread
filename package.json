@@ -14,7 +14,8 @@
     "test:e2e": "node tests/e2e/run.mjs",
     "test:sim": "node tests/sim/tracker-sim.mjs",
     "dist": "electron-builder --win --publish never",
-    "check": "npm run lint && npm test && npm run test:sim && npm run test:e2e"
+    "check": "npm run lint && npm test && npm run test:sim && npm run test:e2e",
+    "test:update": "node tests/update/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
@@ -22,7 +23,7 @@
     "electron-updater": "^6.8.11",
     "koffi": "^3.5.1",
     "uiohook-napi": "^1.5.4",
-    "ws": "^8.22.1"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -124,5 +125,8 @@
       "owner": "AkoSuminoe",
       "repo": "flowread"
     }
+  },
+  "overrides": {
+    "semver@^7.0.0": "^7.8.6"
   }
 }

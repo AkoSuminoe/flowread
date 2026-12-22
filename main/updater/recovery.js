@@ -1,5 +1,6 @@
 const path = require('path');
 const { randomUUID } = require('crypto');
+const { setTimeout: sleep } = require('timers/promises');
 const pkg = require('../../package.json');
 const { fs, inspect, atomic, readJson } = require('./files');
 const { openEnvelope, compareVersions } = require('./manifest');
@@ -113,21 +114,50 @@ function createRecovery({
     if (active?.id === job.id) {
       try { process.kill(active.pid, 0); return true; } catch { /* Restart after an interruption. */ }
     }
-    await launch(helper, ['--recover']);
+    try { await launch(helper, ['--recover']); } catch {
+      // Without its helper the job can never finish; do not keep the app from starting.
+      record({ ...job, stage: 'done' });
+      await registry.disarm();
+      return false;
+    }
     return true;
   }
 
-  function restore(job) {
+  // Virus scanners can hold new files open for a moment.
+  async function patiently(task, tries = 10) {
+    for (let i = 1; ; i++) {
+      try { return task(); } catch (err) {
+        if (i === tries || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(err.code)) throw err;
+        await sleep(1000);
+      }
+    }
+  }
+
+  async function restore(job) {
     walk(previous);
     if (!inspect(helper)?.isFile()) throw new Error('The recovery copy is missing.');
-    clear(job.folder);
-    walk(previous, job.folder);
+    await patiently(() => {
+      clear(job.folder);
+      walk(previous, job.folder);
+    });
     fs.renameSync(path.join(job.folder, recoveryName), path.join(job.folder, job.exe));
-    copyData(dir, job.userData, true);
+    await patiently(() => copyData(dir, job.userData, true));
+  }
+
+  // The installer replaces the whole folder, but a .env placed there belongs to the user.
+  function keepUserFiles(job) {
+    const saved = path.join(previous, '.env'), live = path.join(job.folder, '.env');
+    if (inspect(saved)?.isFile() && !inspect(live)) fs.copyFileSync(saved, live);
+  }
+
+  function tidy() {
+    for (const name of fs.readdirSync(dir)) if (/^(probe|startup)-/.test(name)) {
+      try { clear(path.join(dir, name)); } catch { /* Next time. */ }
+    }
   }
 
   return {
-    dir, registry, helper, previous, record, read, restore, prepare, resume, launch, result, running, request,
+    dir, registry, helper, previous, record, read, restore, keepUserFiles, tidy, prepare, resume, launch, result, running, request,
     snapshot: job => copyData(dir, job.userData, false),
     consumeResult: () => fs.rmSync(result, { force: true }),
   };

@@ -116,7 +116,7 @@ const scenarios = [
     await app.call('check');
     const s = await app.reaches('offline');
     assert.deepEqual(await userData(app), mine);
-    assert.equal(s.error?.code === 'ERR_SIGNATURE', false);
+    assert.equal(s.error?.code, 'offline');
     await app.quit(); await quiet(); await server.again();
   }],
   ['detects 2.1.0, downloads in the background, installs on quit', async () => {
@@ -162,7 +162,7 @@ const scenarios = [
     const app = await open();
     await app.call('check');
     const s = await app.reaches('failed', 15000);
-    assert.equal(s.error.code, 'ERR_SIGNATURE'); assert.equal(server.count('.exe'), 0);
+    assert.equal(s.error.code, 'signature'); assert.equal(server.count('.exe'), 0);
     await app.quit(); await quiet(); assert.equal(installed(), '2.1.0');
   }],
   ['older release is never installed', async () => {

@@ -57,6 +57,6 @@ export function release(build, pem, { as = build.version, corrupt = false } = {}
   const setupName = `FlowRead-Setup-${as}.exe`, portableName = `FlowRead-Portable-${as}.exe`;
   const setup = describe(build.setup, setupName);
   const portableFile = existsSync(build.portable) ? build.portable : build.setup;
-  const manifest = { schema: 1, app: 'flowread', version: as, channel: channelOf(as), date: new Date().toISOString(), notes: `- Notes for ${as}`, files: { setup, portable: describe(portableFile, portableName) } };
+  const manifest = { schema: 1, app: APP.name, version: as, channel: channelOf(as), date: new Date().toISOString(), notes: `- Notes for ${as}`, files: { setup, portable: describe(portableFile, portableName) } };
   return { version: as, corrupt, envelope: sealManifest(manifest, pem), files: { [setupName]: build.setup, [portableName]: portableFile } };
 }

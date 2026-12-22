@@ -8,7 +8,8 @@ const { downloadPortable } = require('./portable-download');
 
 const messages = {
   offline: 'Could not reach the update server. Try again later.',
-  verification: 'The update could not be verified.',
+  verification: 'The update could not be verified, so it was not installed.',
+  signature: 'This release is not signed by FlowRead, so it was ignored.',
   space: 'There is not enough disk space to update.',
   blocked: 'This version failed before. Choose retry to try again.',
   prepare: 'Could not prepare the update.',
@@ -127,7 +128,7 @@ function createService({
     catch (err) {
       if (err.code === 'offline' || signal.aborted) throw err;
       select(null);
-      change('failed', 'verification');
+      change('failed', 'signature');
       return;
     } finally {
       if (!signal.aborted) {

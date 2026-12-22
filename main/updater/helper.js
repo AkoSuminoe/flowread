@@ -27,6 +27,7 @@ async function recover(recovery, {
   async function finish(ok, message) {
     atomic(recovery.result, { ok, from: job.from, to: job.to, message });
     stage('done');
+    recovery.tidy();
     await registry.disarm();
     if (job.restart || readJson(request) === job.id) await recovery.launch(executable, []);
   }
@@ -76,13 +77,13 @@ async function recover(recovery, {
       } catch { stage('restoring'); }
     }
     if (job.stage === 'checking') {
-      try { await checkStartup(); stage('committed'); }
+      try { await checkStartup(); recovery.keepUserFiles(job); stage('committed'); }
       catch { stage('restoring'); }
     }
     if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
     if (job.stage === 'restoring') {
       if (!await wait(job)) throw new Error('Cannot restore while FlowRead is running.');
-      recovery.restore(job);
+      await recovery.restore(job);
       await registry.restore();
       return await finish(false, 'The update failed. Your previous version was restored.');
     }

@@ -17,7 +17,7 @@ export default [
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
-    files: ['tests/e2e/**/*.cjs', 'tests/unit/scroll.test.mjs'],
+    files: ['preload.js', 'tests/e2e/**/*.cjs', 'tests/update/run.mjs', 'tests/unit/scroll.test.mjs'],
     languageOptions: { globals: globals.browser },
   },
 ];

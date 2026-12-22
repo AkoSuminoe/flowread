@@ -120,7 +120,7 @@ function applyBindings() {
         mouseMap.set(canonical(accel), id);
         continue;
       }
-      let ok = false;
+      let ok;
       try { ok = globalShortcut.register(accel, () => runAction(id)); } catch { ok = false; }
       if (!ok) failures.add(id);
     }
@@ -137,7 +137,7 @@ function updateMouseHook() {
   try {
     if (need && !hookRunning) { uIOhook.start(); hookRunning = true; hookError = null; }
     else if (!need && hookRunning) { uIOhook.stop(); hookRunning = false; }
-  } catch (err) {
+  } catch {
     hookError = 'Could not enable mouse shortcuts.';
     for (const id of mouseMap.values()) failures.add(id);
   }
@@ -165,7 +165,7 @@ function startJump() {
   if (jump) { endJump(false); return; }
   jump = { digits: '', timer: null, keys: [] };
   for (const k of JUMP_KEYS) {
-    let ok = false;
+    let ok;
     try {
       ok = globalShortcut.register(k, () => onJumpKey(k));
     } catch { ok = false; }

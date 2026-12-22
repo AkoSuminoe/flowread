@@ -87,7 +87,7 @@ handle('window:setBounds', (_e, b) => {
 });
 
 function readText(file) {
-  return fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+  return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 }
 
 handle('script:openFile', async () => {
