@@ -31,6 +31,7 @@ function createService({
     prefs: preferences(prefs), result, lastCheck: data.lastCheck || null,
     state: 'idle', error: null, progress: null, latestVersion: null, date: null, size: null, notes: '',
   };
+  const able = () => portable ? !dataFallback : status.canInstall;
   const get = () => ({ ...status, prefs: { ...status.prefs } });
   let release, readyFile, active, timer, stopped = false, busy = false, deferred = false;
   const asset = m => portable ? m.files.portable : m.files.setup;
@@ -93,7 +94,7 @@ function createService({
   }
 
   async function transfer(signal, automatic = false) {
-    if (!release || readyFile || (!portable && !status.canInstall)) return;
+    if (!release || readyFile || !able()) return;
     if (data.failed.includes(status.latestVersion)) return change('failed', 'blocked');
     if (await fromCache(signal)) return;
     if (automatic && (!status.prefs.download || portable)) return;
@@ -114,6 +115,7 @@ function createService({
         push(get());
       },
       verifying: () => change('verifying'),
+      downloading: () => change('downloading'),
     });
     signal.throwIfAborted();
     if (!portable) {
@@ -147,7 +149,7 @@ function createService({
     if (!candidate) return change('current');
     change('available');
     if (retry) clearFailure();
-    await transfer(signal, !retry);
+    await transfer(signal, true);
   }
 
   function clearFailure() {
@@ -165,7 +167,7 @@ function createService({
     }
     timer = setTimeout(tick, 10000);
     timer.unref?.();
-    if (!data.cache || (!portable && !status.canInstall)) return;
+    if (!data.cache || !able()) return;
     return run(async signal => {
       let manifest;
       try { manifest = openEnvelope(data.cache.envelope, identity); }
@@ -215,7 +217,7 @@ function createService({
     stop() { stopped = true; clearTimeout(timer); active?.abort(); },
     check() { status.result = null; return run(discover); },
     cancel() { deferred = false; active?.abort(); return get(); },
-    download: () => run(signal => transfer(signal)),
+    download() { status.result = null; return run(signal => transfer(signal)); },
     retry() {
       status.result = null;
       return run(signal => {

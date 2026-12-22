@@ -13,7 +13,11 @@ if (process.argv.includes('--recover')) {
 
 async function start() {
   const updates = require('./main/updater/integration').integration(app);
-  if (!app.requestSingleInstanceLock() || await updates.resume()) return app.quit();
+  if (!app.requestSingleInstanceLock()) return app.quit();
+  if (await updates.resume()) {
+    app.releaseSingleInstanceLock(); // The helper may open FlowRead at this very moment.
+    return app.quit();
+  }
 
   const folders = [__dirname];
   if (app.isPackaged) folders.push(process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(app.getPath('exe')));

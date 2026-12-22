@@ -344,7 +344,8 @@ function renderStatusBlock(st) {
       const unsaved = hasUnsavedText();
       const base = latest ? `FlowRead ${latest} is ready to install.` : 'Update is ready to install.';
       const msg = unsaved ? `${base} Save or discard your script changes before restarting.` : base;
-      if (st.error) renderStatusRow('alert', 'error', st.error.message);
+      const problem = st.error?.message || (result && !result.ok && result.message);
+      if (problem) renderStatusRow('alert', 'error', problem);
       else renderStatusRow('checkCircle', 'ready', msg);
       setActions([{ id: 'btnUpdInstall', primary: true, disabled: unsaved }]);
     }
@@ -359,7 +360,8 @@ function renderStatusBlock(st) {
   }
 
   if (s === 'failed') {
-    const reason = (result && !result.ok && result.message) || (st.error && st.error.message);
+    const undone = result && !result.ok && st.error?.code === 'blocked';
+    const reason = undone ? result.message : st.error?.message;
     const rawErr = reason ? String(reason).trim() : 'Could not complete the update.';
     const errSentence = /[.!?]$/.test(rawErr) ? rawErr : `${rawErr}.`;
     const stillWorks = ver ? `FlowRead ${ver} still works.` : 'This version of FlowRead still works.';
@@ -469,7 +471,7 @@ function renderNotes(st) {
     // Re-check in case newer status arrived with release notes while changelog was loading.
     if (currentStatus && currentStatus.supported !== false
       && currentStatus.notes && String(currentStatus.notes).trim()
-      && ['available', 'downloading', 'verifying', 'ready', 'installing', 'failed'].includes(currentStatus.state)) {
+      && ['available', 'downloading', 'verifying', 'ready', 'installing', 'failed', 'offline'].includes(currentStatus.state)) {
       return;
     }
     const key = `log:${txt}`;

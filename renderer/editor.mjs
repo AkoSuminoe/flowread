@@ -45,7 +45,7 @@ function scheduleEditorMeta() {
 
 export function hasUnsavedText() {
   const ta = $('scriptInput');
-  return !!(state.editing && ta && ta.value !== state.script);
+  return !!(state.editing && ta && ta.value !== state.script.replace(/\r\n?/g, '\n')); // as a text box stores it
 }
 
 export function enterEdit() {
@@ -67,6 +67,7 @@ export function cancelEdit() {
   const ta = $('scriptInput');
   ta.value = state.script;
   state.editing = false;
+  store.set('draft', '');
   ta.blur();
   renderChrome();
   restoreWindow();
@@ -83,11 +84,12 @@ function saveScript(text) {
 // Returns false if the script could not be saved; the editor then stays open with the draft.
 export function leaveEdit() {
   if (!state.editing) return true;
-  const next = $('scriptInput').value;
-  if (next !== state.script && !saveScript(next)) return false;
+  const next = $('scriptInput').value, changed = hasUnsavedText();
+  if (changed && !saveScript(next)) return false;
   state.editing = false;
+  store.set('draft', '');
   $('scriptInput').blur();
-  if (next !== state.script) {
+  if (changed) {
     const wasEmpty = !state.script.trim();
     state.script = next;
     renderChrome();
@@ -109,7 +111,7 @@ export function leaveEdit() {
 addEventListener('pagehide', () => store.set('draft', hasUnsavedText() ? $('scriptInput').value : ''));
 export function restoreDraft() {
   const draft = store.get('draft', '');
-  if (!draft || draft === state.script) return;
+  if (!draft) return;
   enterEdit();
   $('scriptInput').value = draft;
   updateEditorMeta();

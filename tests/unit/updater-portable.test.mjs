@@ -78,5 +78,7 @@ test('an unfinished copy from elsewhere is replaced, a silent server ends the do
   await assert.rejects(job.download({ stall: 200 }), { code: 'offline' });
   answer = true;
   fs.writeFileSync(job.file, 'half');
-  await job.download();
+  const steps = [];
+  await job.download({ downloading: () => steps.push('again'), progress: () => steps.push('data') });
+  assert.equal(steps[0], 'again');
 });

@@ -58,6 +58,9 @@ suite([
     assert.equal(await text(), 'My unsaved draft.');
     await t.page.click('#btnEditorCancel'); await t.page.reload(); await sleep(500);
     assert.equal(await t.page.isVisible('#editor.active'), false, 'a cancelled draft is gone');
+    await t.page.evaluate(() => localStorage.setItem('script', 'One line.\r\nTwo lines.')); await t.page.reload(); await sleep(400);
+    await t.command('toggle-edit'); await sleep(200); await t.page.reload(); await sleep(500);
+    assert.equal(await t.page.isVisible('#editor.active'), false, 'Windows line endings are not a change');
   }],
   ['the capture switch says On only when Windows confirms it', { script: SCRIPT }, async (t) => {
     await t.command('settings'); await sleep(400);

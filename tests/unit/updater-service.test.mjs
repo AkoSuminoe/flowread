@@ -180,3 +180,10 @@ test('NSIS receives a provider class, exact signed asset and safe flags after ch
   const signal = new AbortController().signal;
   assert.equal(await downloadInstalled({ manifest, info, url, signal }, Fake), 'setup.exe');
 });
+
+test('a portable app in a read-only folder never starts a download', async t => {
+  const { s } = setup(t, { portableExe: 'C:\\stick\\FlowRead.exe', dataFallback: true, download: assert.fail });
+  assert.equal((await s.retry()).state, 'available');
+  assert.equal((await s.retry()).state, 'available');
+  assert.equal((await s.download()).state, 'available');
+});
