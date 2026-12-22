@@ -1,14 +1,20 @@
 @echo off
-rem Starts FlowRead from this folder.
+setlocal
 cd /d "%~dp0"
-set ELECTRON_RUN_AS_NODE=
-if not exist "node_modules\electron\dist\electron.exe" (
-  echo Installing FlowRead, this can take a minute...
-  call npm install
-  if errorlevel 1 (
-    echo Installation failed. Is Node.js installed? https://nodejs.org
-    pause
-    exit /b 1
-  )
+set "ELECTRON_RUN_AS_NODE="
+if exist "node_modules\electron\dist\electron.exe" goto launch
+call scripts\dev\node.bat
+if errorlevel 1 goto failed
+if not exist "node_modules\" (
+  call npm.cmd ci
+  if errorlevel 1 goto failed
+  if not exist "node_modules\electron\dist\electron.exe" "%NODE%" node_modules\electron\install.js
 )
+if not exist "node_modules\electron\dist\electron.exe" goto failed
+:launch
 start "" "node_modules\electron\dist\electron.exe" .
+exit /b 0
+:failed
+echo Could not start FlowRead. Run build.bat to check your installation.
+pause
+exit /b 1

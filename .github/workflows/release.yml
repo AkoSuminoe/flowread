@@ -1,0 +1,122 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v5 # PIN
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5 # PIN
+        with:
+          node-version: 24
+      - name: Check tag, branch and release notes
+        run: |
+          node --input-type=module -e "import { version, notes } from './scripts/release/manifest.mjs'; if ('v' + version !== process.env.TAG) process.exit(1); notes()"
+          if ($LASTEXITCODE) { exit 1 }
+          git merge-base --is-ancestor HEAD origin/main
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:sim
+      - run: npm run test:e2e -- reading robust timed ui window
+      - name: Test real screen capture (optional, needs supported graphics and ffmpeg)
+        continue-on-error: true
+        run: npm run test:e2e -- capture
+      - name: Build both Windows apps
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if ($env:CSC_LINK -and $env:CSC_KEY_PASSWORD) {
+            npm run dist -- --config.forceCodeSigning=true
+          } else {
+            Remove-Item Env:CSC_LINK, Env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+            npm run dist -- --config.win.signExecutable=false
+          }
+      - name: Launch the packaged app with a test profile
+        timeout-minutes: 2
+        run: |
+          $env:FR_EXE = (Resolve-Path dist/win-unpacked/FlowRead.exe).Path
+          node --input-type=commonjs -e "require('./tests/e2e/harness.cjs').launch().then(async t => { await t.close(); if (t.problems.length) throw Error(t.problems.join(' ')) })"
+      - id: upload
+        uses: actions/upload-artifact@v4 # PIN
+        with:
+          name: windows
+          path: |
+            dist/FlowRead-Setup-*.exe
+            dist/FlowRead-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v5 # PIN
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5 # PIN
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check for an existing release and verify the build archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags.txt
+          if grep -Fxq -- "$TAG" tags.txt; then
+            echo "A release or draft already exists for $TAG."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > windows.zip
+          echo "$DIGEST  windows.zip" | sha256sum --check
+          unzip -j windows.zip 'FlowRead-*.exe' -d dist
+      - name: Sign and verify the update
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/release/manifest.mjs create dist assets
+      - name: Verify the draft before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module -e "import {notes} from './scripts/release/manifest.mjs'; console.log(notes().notes)" > notes.md
+          gh release create "$TAG" --verify-tag --draft --title "FlowRead ${TAG#v}" --notes-file notes.md
+          gh release upload "$TAG" assets/*
+          gh release download "$TAG" --dir checked
+          diff -qr assets checked
+          (cd checked && sha256sum --check SHA256SUMS.txt)
+          node scripts/release/manifest.mjs verify checked
+          flags=(--latest)
+          if [[ "$TAG" == *-beta.* ]]; then flags=(--prerelease --latest=false); fi
+          gh release edit "$TAG" --draft=false "${flags[@]}"
+      - name: Verify public downloads
+        id: public
+        run: node scripts/release/public.mjs
+      - name: Return the release to draft if public verification fails
+        if: failure() && steps.public.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft

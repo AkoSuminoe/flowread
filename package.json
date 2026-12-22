@@ -9,10 +9,12 @@
   },
   "scripts": {
     "start": "electron .",
+    "lint": "eslint .",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:sim": "node tests/sim/tracker-sim.mjs",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win --publish never",
+    "check": "npm run lint && npm test && npm run test:sim && npm run test:e2e"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
@@ -34,6 +36,20 @@
   "author": "Yasin Berktan Solmaz",
   "build": {
     "appId": "com.flowread.app",
+    "copyright": "Copyright © 2026 Yasin Berktan Solmaz",
+    "publish": null,
+    "extraResources": [
+      {
+        "from": "build/app-update.yml",
+        "to": "app-update.yml"
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true
+    },
     "productName": "FlowRead",
     "directories": {
       "output": "dist",
@@ -50,7 +66,8 @@
       "scripts/sample.txt",
       "package.json",
       "!**/.env*",
-      "!**/*.{md,map,ts,mts,cts}"
+      "!**/*.{md,map,ts,mts,cts}",
+      "CHANGELOG.md"
     ],
     "asar": true,
     "asarUnpack": [
@@ -61,6 +78,9 @@
     ],
     "npmRebuild": false,
     "win": {
+      "signtoolOptions": {
+        "publisherName": "Yasin Berktan Solmaz"
+      },
       "target": [
         {
           "target": "nsis",
@@ -78,6 +98,15 @@
       "icon": "build/icon.ico"
     },
     "nsis": {
+      "guid": "f69ade92-834c-4d5c-ac48-7ed1f8c9ef79",
+      "include": "build/installer.nsh",
+      "installerLanguages": [
+        "en_US"
+      ],
+      "allowElevation": false,
+      "packElevateHelper": false,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -89,6 +118,7 @@
     }
   },
   "flowread": {
+    "guid": "f69ade92-834c-4d5c-ac48-7ed1f8c9ef79",
     "dataFolder": "presenter-notes-overlay",
     "feed": {
       "owner": "AkoSuminoe",
