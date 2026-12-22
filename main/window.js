@@ -142,11 +142,15 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: ctx.startupCheck ? ['--flowread-probe'] : [],
       backgroundThrottling: false,
     },
   });
 
   const win = ctx.win;
+  for (const event of ['query-session-end', 'session-end']) {
+    win.on(event, () => { ctx.shuttingDown = true; });
+  }
   const wc = win.webContents;
   const protection = createCaptureProtection(win, value => send('capture:status', value));
   capture = protection;
@@ -172,6 +176,7 @@ function createWindow() {
   wc.on('render-process-gone', resetRenderer);
   wc.on('did-start-loading', resetRenderer);
   win.once('ready-to-show', () => {
+    if (ctx.startupCheck) return;
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver');
     protection.schedule();
@@ -182,7 +187,7 @@ function createWindow() {
     protection.dispose();
     if (ctx.win === win) ctx.win = null;
   });
-  win.loadFile(path.join(ROOT, 'index.html'));
+  return win.loadFile(path.join(ROOT, 'index.html'));
 }
 
 // ---------- window-level actions ----------

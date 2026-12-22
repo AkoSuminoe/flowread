@@ -1,0 +1,148 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fixture, identity, bytes, release } from './helpers/updater.mjs';
+import { createRecovery } from '../../main/updater/recovery.js';
+import { recover } from '../../main/updater/helper.js';
+import { registry, waitForExit } from '../../main/updater/windows.js';
+import { readJson, atomic } from '../../main/updater/files.js';
+
+async function prepare(t, restart = false) {
+  const root = fixture(t);
+  const dir = path.join(root, 'recovery'), folder = path.join(root, 'installed');
+  const executable = path.join(folder, 'FlowRead.exe'), installer = path.join(root, 'setup.exe');
+  const archive = path.join(folder, 'resources', 'app.asar');
+  const userData = path.join(root, 'profile');
+  const settings = path.join(userData, 'settings.json'), keys = path.join(userData, 'keys.json');
+  const script = path.join(userData, 'Local Storage', 'db');
+  const other = path.join(userData, 'unrelated');
+  fs.mkdirSync(path.dirname(archive), { recursive: true });
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(executable, 'old');
+  fs.writeFileSync(installer, bytes);
+  fs.writeFileSync(archive, '2.0.0');
+  fs.writeFileSync(script, 'saved text');
+  fs.writeFileSync(settings, 'before quit');
+  fs.writeFileSync(other, 'before');
+  const calls = [], launches = [], runs = [];
+  const reg = registry('test-guid', dir, async (_exe, args) => {
+    calls.push(args);
+    if (args[0] === 'query') return 'InstallLocation   REG_SZ    ' + folder;
+    if (args[0] === 'export') fs.writeFileSync(args[2], args[1]);
+    if (args[0] === 'import') assert.match(fs.readFileSync(args[1], 'utf8'), /test-guid/);
+  });
+  const recovery = createRecovery({ dir, registry: reg, identity, launch: async (...args) => { launches.push(args); } });
+  const options = { executable, userData, from: '2.0.0', restart, installer, envelope: release().envelope };
+  await recovery.prepare(options);
+  fs.writeFileSync(settings, 'after quit');
+  const job = recovery.read();
+  function install() {
+    fs.writeFileSync(archive, job.to);
+    fs.writeFileSync(executable, 'new');
+    fs.writeFileSync(path.join(folder, 'extra'), 'added');
+    fs.writeFileSync(script, 'overwritten');
+    fs.writeFileSync(keys, 'created');
+    fs.writeFileSync(settings, 'changed');
+    fs.writeFileSync(other, 'after');
+  }
+  const deps = {
+    identity, wait: async () => true, version: () => fs.readFileSync(archive, 'utf8'),
+    async run(file, args, timeout) {
+      runs.push([file, args, timeout]);
+      if (file === installer) install();
+      else atomic(args[0].slice('--startup-check='.length), { id: job.id, version: job.to });
+    },
+  };
+  function restored() {
+    assert.equal(fs.readFileSync(executable, 'utf8'), 'old');
+    assert.equal(fs.readFileSync(archive, 'utf8'), '2.0.0');
+    assert.equal(fs.existsSync(path.join(folder, 'extra')), false);
+    assert.equal(fs.readFileSync(script, 'utf8'), 'saved text');
+    assert.equal(fs.readFileSync(settings, 'utf8'), 'after quit');
+    assert.equal(fs.existsSync(keys), false);
+    assert.equal(fs.readFileSync(other, 'utf8'), 'after');
+    assert.equal(calls.filter(args => args[0] === 'import').length, 2);
+  }
+  return { recovery, options, job, deps, calls, launches, runs, install, restored, executable, installer, settings };
+}
+
+for (const stage of ['prepared', 'snapshotted', 'installing', 'checking', 'committed', 'restoring', 'done']) {
+  test('recovery can resume from ' + stage, async t => {
+    const { recovery: r, deps, job, calls, launches, runs, restored, install, executable } = await prepare(t, true);
+    assert.equal(job.stage, 'prepared');
+    assert.deepEqual(launches[0], [r.helper, ['--recover']]);
+    assert.equal(fs.readFileSync(r.helper, 'utf8'), 'old');
+    assert.ok(calls.some(args => args[0] === 'add' && args[3].startsWith('!')));
+    if (stage !== 'prepared') {
+      r.snapshot(job);
+      await r.registry.snapshot();
+      if (stage !== 'snapshotted') install();
+      r.record({ ...job, stage });
+    }
+    await recover(r, deps);
+    assert.equal(r.read().stage, 'done');
+    assert.equal(calls.at(-1)[0], 'delete');
+    if (stage === 'done') {
+      assert.equal(launches.length, 1);
+      assert.equal(runs.length, 0);
+      return;
+    }
+    const rolledBack = ['installing', 'restoring'].includes(stage);
+    assert.equal(readJson(r.result).ok, !rolledBack);
+    if (rolledBack) restored();
+    else assert.equal(fs.readFileSync(executable, 'utf8'), 'new');
+    if (['prepared', 'snapshotted'].includes(stage)) {
+      assert.deepEqual(runs[0], [job.installer, ['/S', '--updated'], 300000]);
+      assert.equal(runs[1][2], 45000);
+    } else assert.equal(runs.length, stage === 'checking' ? 1 : 0);
+    assert.deepEqual(launches[1], [executable, []]);
+    await recover(r, deps);
+    assert.equal(launches.length, 2);
+  });
+}
+
+for (const fault of ['installer', 'version', 'nonce', 'timeout']) {
+  test('rollback restores app, settings and storage after failed ' + fault, async t => {
+    const { recovery: r, deps, restored, launches, executable } = await prepare(t);
+    assert.equal(await r.resume(executable), true);
+    assert.equal(launches.length, 2);
+    atomic(r.running, { id: r.read().id, pid: process.pid });
+    assert.equal(await r.resume(executable), true);
+    assert.equal(launches.length, 2);
+    await recover(r, {
+      ...deps,
+      version: fault === 'version' ? () => '2.0.0' : deps.version,
+      async run(file, args, ms) {
+        await deps.run(file, args, ms);
+        if (fault === 'installer' || (file === executable && fault === 'timeout')) throw new Error();
+        if (file === executable && fault === 'nonce') atomic(args[0].split('=')[1], { id: 'wrong', version: '2.1.0' });
+      },
+    });
+    assert.equal(readJson(r.result).ok, false);
+    restored();
+    assert.deepEqual(launches.at(-1), [executable, []]);
+  });
+}
+
+for (const fault of ['app still running', 'signature', 'size', 'digest']) {
+  test('no installation on ' + fault, async t => {
+    const { recovery: r, job, deps, runs, installer, settings } = await prepare(t);
+    if (fault === 'app still running') deps.wait = async () => false;
+    if (fault === 'signature') r.record({ ...job, envelope: job.envelope.replace('Changes', 'Fake') });
+    if (fault === 'size') fs.writeFileSync(installer, 'short');
+    if (fault === 'digest') fs.writeFileSync(installer, Buffer.alloc(bytes.length));
+    await recover(r, deps);
+    assert.equal(readJson(r.result).ok, false);
+    assert.equal(runs.length, 0);
+    assert.equal(fs.readFileSync(settings, 'utf8'), 'after quit');
+  });
+}
+
+test('waits for the pid and other processes in the installation folder', async () => {
+  let attempts = 0;
+  const folder = path.resolve('tests/unit');
+  const rows = [[{ Id: 101 }], [{ Id: 102, Path: path.join(folder, 'sub', 'app.exe') }], []];
+  assert.ok(await waitForExit({ folder, pid: 101, installer: 'setup.exe' }, async () => JSON.stringify(rows[attempts++])));
+  assert.equal(attempts, 3);
+});

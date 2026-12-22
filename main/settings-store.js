@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const { app } = require('electron');
 const { ctx } = require('./context');
+const { preferences } = require('./updater/state');
 
 const OPACITY_DEFAULT = 0.92;
 const OPACITY_MIN = 0.2;
@@ -29,6 +30,7 @@ function validate(data, legacy) {
   }
   const b = data.bounds;
   return {
+    updates: preferences(data.updates),
     displayId: Number.isSafeInteger(data.displayId) ? data.displayId : null,
     bounds: validBounds(b) ? { x: b.x, y: b.y, width: b.width, height: b.height } : null,
     opacity: Number.isFinite(data.opacity) ? Math.max(OPACITY_MIN, Math.min(1, data.opacity)) : OPACITY_DEFAULT,

@@ -8,6 +8,9 @@ const ctx = {
   ghost: false,
   settings: null,
   capturing: false,
+  updates: null,
+  startupCheck: false,
+  shuttingDown: false,
 };
 
 function send(channel, ...args) {

@@ -1,0 +1,136 @@
+const path = require('path');
+const { randomUUID } = require('crypto');
+const pkg = require('../../package.json');
+const { fs, inspect, atomic, readJson } = require('./files');
+const { openEnvelope, compareVersions } = require('./manifest');
+const { trust } = require('./feed');
+const windows = require('./windows');
+
+const recoveryName = pkg.productName + ' Recovery.exe';
+const dataFiles = ['settings.json', 'keys.json', 'Local Storage'];
+
+function recoveryDir() {
+  return path.join(process.env.LOCALAPPDATA, pkg.name + '-recovery');
+}
+
+function walk(source, destination) {
+  const stat = inspect(source);
+  if (!stat) throw new Error('The backup is missing.');
+  if (stat.isDirectory()) {
+    if (destination) fs.mkdirSync(destination);
+    for (const name of fs.readdirSync(source)) walk(path.join(source, name), destination && path.join(destination, name));
+  } else if (destination) {
+    fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL);
+  }
+}
+
+function clear(target) {
+  if (!inspect(target)) return;
+  walk(target);
+  fs.rmSync(target, { recursive: true, maxRetries: 3 });
+}
+
+function validatePaths(dir, { folder, userData, exe }) {
+  if (exe !== pkg.productName + '.exe') throw new Error('Unexpected application name.');
+  const roots = [folder, userData, dir].map(p => path.resolve(p).toLowerCase() + path.sep);
+  for (const [i, root] of roots.entries()) {
+    if (roots.some((other, j) => i !== j && other.startsWith(root))) throw new Error('Overlapping update folders.');
+    let parent = path.dirname(root);
+    while (parent !== path.dirname(parent)) {
+      inspect(parent);
+      parent = path.dirname(parent);
+    }
+  }
+}
+
+function copyData(dir, userData, restoring) {
+  const snapshot = path.join(dir, 'data');
+  if (!restoring) {
+    clear(snapshot);
+    fs.mkdirSync(snapshot);
+  } else {
+    walk(snapshot);
+    fs.mkdirSync(userData, { recursive: true });
+  }
+  for (const name of dataFiles) {
+    const live = path.join(userData, name), saved = path.join(snapshot, name);
+    if (restoring) clear(live);
+    const source = restoring ? saved : live;
+    if (inspect(source)) walk(source, restoring ? live : saved);
+  }
+}
+
+function createRecovery({
+  dir = recoveryDir(), registry = windows.registry(pkg.flowread.guid, dir), launch = windows.launch,
+  identity = trust, shuttingDown = () => false,
+} = {}) {
+  const previous = path.join(dir, 'previous');
+  const helper = path.join(previous, recoveryName);
+  const journal = path.join(dir, 'job.json');
+  const result = path.join(dir, 'result.json');
+  const request = path.join(dir, 'open.json');
+  const running = path.join(dir, 'running.json');
+  const read = () => readJson(journal);
+  const record = job => atomic(journal, job);
+
+  async function prepare({ installer, envelope, restart, executable, userData, from }) {
+    const manifest = openEnvelope(envelope, identity);
+    const folder = path.dirname(executable), exe = path.basename(executable);
+    const job = {
+      id: randomUUID(), stage: 'prepared', pid: process.pid, folder, exe, userData, installer,
+      from, to: manifest.version, restart, envelope,
+    };
+    validatePaths(dir, job);
+    const old = read();
+    if (old && old.stage !== 'done') throw new Error('An update is already in progress.');
+    if (compareVersions(job.to, from) <= 0 || !await registry.matches(folder)) throw new Error('Cannot install here.');
+    fs.mkdirSync(dir, { recursive: true });
+    const temp = previous + '.new';
+    clear(temp);
+    walk(folder, temp);
+    fs.renameSync(path.join(temp, exe), path.join(temp, recoveryName));
+    clear(previous);
+    fs.renameSync(temp, previous);
+    if (shuttingDown()) throw new Error('Windows is shutting down.');
+    record(job);
+    try {
+      await registry.arm(helper);
+      if (shuttingDown()) throw new Error('Windows is shutting down.');
+      await launch(helper, ['--recover']);
+    } catch (err) {
+      record({ ...job, stage: 'done' });
+      await registry.disarm();
+      throw err;
+    }
+  }
+
+  async function resume(executable) {
+    const job = read();
+    if (!job || job.stage === 'done' || path.relative(job.folder, path.dirname(executable))) return false;
+    atomic(request, job.id);
+    if (read()?.stage === 'done') return false;
+    const active = readJson(running);
+    if (active?.id === job.id) {
+      try { process.kill(active.pid, 0); return true; } catch { /* Restart after an interruption. */ }
+    }
+    await launch(helper, ['--recover']);
+    return true;
+  }
+
+  function restore(job) {
+    walk(previous);
+    if (!inspect(helper)?.isFile()) throw new Error('The recovery copy is missing.');
+    clear(job.folder);
+    walk(previous, job.folder);
+    fs.renameSync(path.join(job.folder, recoveryName), path.join(job.folder, job.exe));
+    copyData(dir, job.userData, true);
+  }
+
+  return {
+    dir, registry, helper, previous, record, read, restore, prepare, resume, launch, result, running, request,
+    snapshot: job => copyData(dir, job.userData, false),
+    consumeResult: () => fs.rmSync(result, { force: true }),
+  };
+}
+
+module.exports = { createRecovery, recoveryDir, validatePaths };

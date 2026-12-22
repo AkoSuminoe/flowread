@@ -31,10 +31,10 @@ function on(channel, fn) {
 handle('config:get', () => ({
   version: app.getVersion(),
   capture: getCapture(),
-  keys: keys.status(),
+  keys: ctx.startupCheck ? { deepgram: 'none', anthropic: 'none', encryptionAvailable: false } : keys.status(),
   hotkeyLabel: hotkeyLabel(),
-  hasAnthropic: hasAssistant(),
-  sttProvider: providerName(),
+  hasAnthropic: !ctx.startupCheck && hasAssistant(),
+  sttProvider: ctx.startupCheck ? 'deepgram' : providerName(),
   model: CLAUDE_MODEL,
   ghost: ctx.ghost,
   opacity: ctx.settings.opacity,
@@ -42,7 +42,7 @@ handle('config:get', () => ({
 }));
 
 on('ui:editing', (_e, on) => {
-  if (!ctx.win) return;
+  if (!ctx.win || ctx.startupCheck) return;
   if (on) {
     if (ctx.ghost) setGhost(false);
     ctx.win.show();
@@ -130,6 +130,7 @@ function stopStt() {
 }
 
 handle('stt:start', (_e, opts) => {
+  if (ctx.startupCheck) return { ok: false };
   stopStt();
   try {
     const provider = createProvider((ev) => {
@@ -155,7 +156,14 @@ on('stt:chunk', (_e, chunk) => {
 
 // ---------- IPC: Claude (API key never leaves main) ----------
 
-on('claude:ask', (_e, lines, id) => ask(lines, Number(id)));
+on('claude:ask', (_e, lines, id) => { if (!ctx.startupCheck) ask(lines, Number(id)); });
+
+for (const method of ['get', 'check', 'download', 'cancel', 'retry', 'install', 'reveal', 'openReleases',
+  'whatsNew', 'dismissWhatsNew', 'changelog']) {
+  handle('updates:' + method, () => ctx.updates[method]());
+}
+handle('updates:setPrefs', (_e, partial) => ctx.updates.setPrefs(partial));
+on('updates:busy', (_e, busy) => ctx.updates.setBusy(busy));
 
 handle('capture:get', getCapture);
 handle('capture:set', (_e, value) => setCapture(value));
