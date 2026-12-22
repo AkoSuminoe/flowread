@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5 # PIN
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5 # PIN
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:sim
+      - run: npm run test:e2e -- reading robust timed ui window
+      - name: Test real screen capture (optional, needs supported graphics and ffmpeg)
+        continue-on-error: true
+        run: npm run test:e2e -- capture
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4 # PIN
+        with:
+          name: flowread-windows
+          path: |
+            dist/FlowRead-Setup-*.exe
+            dist/FlowRead-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 3
