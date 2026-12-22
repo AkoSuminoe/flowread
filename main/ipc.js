@@ -3,6 +3,7 @@ const fs = require('fs');
 const { app, ipcMain, screen, dialog } = require('electron');
 const { ROOT, ctx, send, trusted } = require('./context');
 const { createProvider, providerName } = require('../stt');
+const wheel = require('./global-scroll');
 const { expand, restore, hover, setCapture, getCapture, DEFAULT_SIZE, fitsOn, place, readingBounds, moveToDisplay, setGhost, setOpacity } = require('./window');
 const { hotkeyLabel, bindingsInfo, setBinding, resetBindings, setCapturing } = require('./bindings');
 const { abortAssistant, CLAUDE_MODEL, hasAssistant, ask } = require('./assistant');
@@ -165,6 +166,8 @@ for (const method of ['get', 'check', 'download', 'cancel', 'retry', 'install', 
 handle('updates:setPrefs', (_e, partial) => ctx.updates.setPrefs(partial));
 on('updates:busy', (_e, busy) => ctx.updates.setBusy(busy));
 
+handle('wheel:get', wheel.get);
+handle('wheel:set', (_e, key) => wheel.set(key));
 handle('capture:get', getCapture);
 handle('capture:set', (_e, value) => setCapture(value));
 handle('keys:status', keys.status);

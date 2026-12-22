@@ -5,7 +5,7 @@ import { fakeClock } from './helpers/clock.mjs';
 
 const clock = fakeClock();
 const events = {};
-const root = { classList: { contains: () => true }, clientHeight: 500, scrollTop: 0, contains: () => true };
+const root = { classList: { contains: () => true }, clientHeight: 500, scrollHeight: 5000, scrollTop: 0, contains: () => true };
 const data = new Map();
 let reduced = false;
 Object.assign(globalThis, {
@@ -34,6 +34,7 @@ const { scheduleScroll, manualScroll, isManual } = await import('../../renderer/
 const follow = await import('../../renderer/follow.mjs');
 const { parseScript } = await import('../../renderer/script-parser.mjs');
 hooks.deregister();
+const settle = () => { while (clock.count) clock.step(16); };
 
 test('line changes share one frame, preserve velocity and respect manual scrolling', () => {
   doc.words = Array(20).fill({});
@@ -58,6 +59,7 @@ test('line changes share one frame, preserve velocity and respect manual scrolli
   assert.equal(root.scrollTop, 68);
   assert.equal(clock.count, 0);
   manualScroll(12);
+  settle();
   doc.pointer = 6;
   scheduleScroll();
   clock.step(2500);
@@ -123,6 +125,7 @@ test('explicit jumps override manual scrolling and glide within one and a half s
   Object.assign(doc, parseScript(state.script));
   follow.scriptLoaded();
   manualScroll(100);
+  settle();
   follow.jumpTo(0);
   assert.equal(isManual(), false);
   clock.step(120);
@@ -130,11 +133,13 @@ test('explicit jumps override manual scrolling and glide within one and a half s
   clock.step(450);
   assert.equal(root.scrollTop, 0);
   manualScroll(10);
+  settle();
   follow.jumpTo(44);
   assert.equal(root.scrollTop, 10);
   clock.step(450);
   assert.equal(root.scrollTop, 748);
   manualScroll(20);
+  settle();
   follow.restart();
   assert.equal(root.scrollTop, 0);
   assert.equal(clock.count, 0);
@@ -159,5 +164,58 @@ test('timed play counts down only from ready and restart respects pacing', () =>
   follow.setPacing('voice');
   follow.restart();
   assert.equal(follow.getPlayback().status, 'running');
+  events.pagehide();
+});
+
+test('the wheel glides, adds up quick turns and stops at the ends', () => {
+  reduced = false;
+  follow.setPacing('voice');
+  root.scrollTop = 1000;
+  manualScroll(100);
+  assert.equal(root.scrollTop, 1000);
+  const steps = [];
+  for (let i = 0; i < 12; i++) { const before = root.scrollTop; clock.step(16); steps.push(root.scrollTop - before); }
+  assert.ok(steps.every((s, i) => s > 0 && (!i || s <= steps[i - 1])), 'moves at once and slows down gently');
+  assert.ok(root.scrollTop > 1085, 'most of the way within a fifth of a second');
+  manualScroll(100);
+  manualScroll(100);
+  settle();
+  assert.equal(root.scrollTop, 1300);
+  manualScroll(-9999);
+  settle();
+  assert.equal(root.scrollTop, 0);
+  manualScroll(9999);
+  settle();
+  assert.equal(root.scrollTop, 4500);
+  reduced = true;
+  manualScroll(-100);
+  assert.equal(root.scrollTop, 4400);
+  assert.equal(clock.count, 0);
+  reduced = false;
+});
+
+test('scroll pacing keeps the place at the reading line and has nothing to play', () => {
+  state.script = 'A sentence. '.repeat(50);
+  Object.assign(doc, parseScript(state.script));
+  follow.scriptLoaded();
+  follow.setPacing('scroll');
+  events.scroll({ target: root });
+  assert.equal(doc.pointer, 0, 'only your own scrolling counts');
+  root.scrollTop = 340;
+  events.wheel({ target: root });
+  events.scroll({ target: root });
+  assert.equal(root.scrollTop, 340, 'reading the place does not move the text');
+  assert.equal(doc.pointer, 20);
+  follow.togglePlay();
+  follow.startCountdown();
+  assert.equal(follow.getPlayback().status, 'ready');
+  follow.jumpTo(44);
+  assert.equal(doc.pointer, 44);
+  settle();
+  follow.setPacing('voice');
+  events.wheel({ target: root });
+  events.scroll({ target: root });
+  assert.equal(doc.pointer, 44, 'voice pacing keeps its own place');
+  assert.deepEqual([follow.nextPacing(), (follow.setPacing('timed'), follow.nextPacing()), (follow.setPacing('scroll'), follow.nextPacing())], ['timed', 'scroll', 'voice']);
   events.pagehide();
 });

@@ -247,10 +247,33 @@
             <div class="seg" role="group" aria-labelledby="lblPacing">
               <button type="button" id="setPacingVoice" aria-pressed="true">Voice</button>
               <button type="button" id="setPacingTimed" aria-pressed="false">Timed</button>
+              <button type="button" id="setPacingScroll" aria-pressed="false">Scroll</button>
             </div>
           </div>
         </div>
-        <p class="note">Voice follows your speech in real time. Timed scrolls steadily at your chosen speed and needs no microphone.</p>
+        <p class="note">Voice follows your speech in real time. Timed moves steadily at your chosen speed. Scroll moves only when you turn the wheel. Timed and Scroll need no microphone.</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setWheel" id="lblWheel">Scroll from any app</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setWheel" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setWheel-list" aria-labelledby="lblWheel setWheel">
+                <span class="cselect-val">Alt + wheel</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setWheel-list" role="listbox" tabindex="-1" hidden>
+                <li class="cselect-opt" role="option" data-value="alt">Alt + wheel</li>
+                <li class="cselect-opt" role="option" data-value="ctrl+alt">Ctrl + Alt + wheel</li>
+                <li class="cselect-opt" role="option" data-value="ctrl+shift">Ctrl + Shift + wheel</li>
+                <li class="cselect-opt" role="option" data-value="off">Off</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <p class="note">Hold the keys and turn the wheel to move your script while another app stays still. A small mark appears beside the pointer. Release the keys to scroll normally.</p>
+        <p class="note" id="wheelProblem" role="status" hidden></p>
       </div>
 
       <div class="group">

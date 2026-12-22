@@ -204,6 +204,11 @@
   color: var(--keyword);
 }
 
+/* While you scroll yourself, FlowRead knows the line but not the word. */
+:root[data-pacing="scroll"] .w.cur {
+  border-bottom-color: transparent !important;
+}
+
 /* Marking mode interaction */
 #follow:not(.marking) .w {
   cursor: pointer;

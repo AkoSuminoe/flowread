@@ -14,6 +14,7 @@ let selRead = null;
 let selFocus = null;
 let selDisplay = null;
 let selMic = null;
+let selWheel = null;
 let lastCapture = null;
 
 function ensureSelects() {
@@ -32,6 +33,9 @@ function ensureSelects() {
       await api.displays.moveTo(Number(v));
       refreshDisplays();
     },
+  });
+  selWheel = createSelect($('setWheel'), {
+    onChange: async (v) => renderWheel(await api.wheel.set(v)),
   });
   selMic = createSelect($('setMic'), {
     onChange: (v) => {
@@ -84,6 +88,11 @@ export function syncReadingControls(pb) {
   const pacing = (pb && pb.pacing) || state.pacing;
   const vBtn = $('setPacingVoice');
   const tBtn = $('setPacingTimed');
+  const sBtn = $('setPacingScroll');
+  if (sBtn) {
+    sBtn.classList.toggle('on', pacing === 'scroll');
+    sBtn.setAttribute('aria-pressed', pacing === 'scroll' ? 'true' : 'false');
+  }
   if (vBtn) {
     vBtn.classList.toggle('on', pacing === 'voice');
     vBtn.setAttribute('aria-pressed', pacing === 'voice' ? 'true' : 'false');
@@ -147,6 +156,7 @@ export async function openSettings() {
     refreshMics(),
     refreshBindings(),
     refreshCapture(),
+    refreshWheel(),
     refreshKeys(),
     syncUpdates(),
   ]);
@@ -160,6 +170,14 @@ export function closeSettings() {
   restoreWindow();
   emit('view');
 }
+
+// ---------- Scrolling from other apps ----------
+function renderWheel({ key, problem }) {
+  selWheel.setValue(key);
+  $('wheelProblem').textContent = problem || '';
+  $('wheelProblem').hidden = !problem;
+}
+async function refreshWheel() { renderWheel(await api.wheel.get()); }
 
 // ---------- Capture protection ----------
 function renderCaptureStatus(cap) {
@@ -347,6 +365,7 @@ $('profStand').onclick = () => switchProfile('stand');
 
 $('setPacingVoice').onclick = () => follow.setPacing('voice');
 $('setPacingTimed').onclick = () => follow.setPacing('timed');
+$('setPacingScroll').onclick = () => follow.setPacing('scroll');
 $('setWpm').oninput = (e) => {
   const wpm = +e.target.value;
   $('outWpm').textContent = `${wpm} wpm`;

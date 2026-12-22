@@ -22,6 +22,7 @@ test('migrates v1 once and flushes pending changes', () => {
   loadSettings();
   assert.equal(ctx.settings.hotkeyPrefix, 'CommandOrControl+Shift+Alt');
   assert.equal(ctx.settings.hideFromCapture, true);
+  assert.equal(ctx.settings.scrollKey, 'alt');
   const v1 = { opacity: 0.4, displayId: 3, bindings: { ask: null, reset: 'Alt+F' } };
   fs.writeFileSync(file, JSON.stringify(v1));
   loadSettings();

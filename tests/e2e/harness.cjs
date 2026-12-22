@@ -58,8 +58,8 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   const t = {
     app, page, dir, problems,
     until,
-    win: (fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new Function('w', 'a', `return (${src})(w, a)`)(BrowserWindow.getAllWindows()[0], a), [fn.toString(), arg]),
-    command: (name, arg) => app.evaluate(({ BrowserWindow }, [n, a]) => BrowserWindow.getAllWindows()[0].webContents.send('command', n, a), [name, arg]),
+    win: (fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new Function('w', 'a', `return (${src})(w, a)`)(BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('/index.html')), a), [fn.toString(), arg]),
+    command: (name, arg) => app.evaluate(({ BrowserWindow }, [n, a]) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('/index.html')).webContents.send('command', n, a), [name, arg]),
     say: async (text, isFinal = false) => {
       await until(() => sock && sock.readyState === 1, 'speech connection');
       // Wait until the renderer has handled this exact event, however busy the machine is.

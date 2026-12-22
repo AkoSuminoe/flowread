@@ -287,7 +287,9 @@ function syncStatusDot() {
   const dot = $('dot');
   if (!dot) return;
   let dotState = 'off';
-  if (lastPlayback.pacing === 'timed') {
+  if (lastPlayback.pacing === 'scroll') {
+    dotState = 'off';
+  } else if (lastPlayback.pacing === 'timed') {
     if (lastPlayback.status === 'running') dotState = 'live';
     else if (lastPlayback.status === 'paused' || lastPlayback.status === 'countdown') dotState = 'paused';
     else dotState = 'off';
@@ -318,15 +320,19 @@ function syncPlaybackUI(pb) {
     btn.classList.toggle('is-paused', !running);
   }
 
+  document.documentElement.dataset.pacing = lastPlayback.pacing;
   const pacingBtn = $('btnPacing');
   if (pacingBtn) {
-    const timed = lastPlayback.pacing === 'timed';
+    const pacing = { voice: ['mic', 'Voice', 'timed'], timed: ['clock', 'Timed', 'scroll'], scroll: ['scroll', 'Scroll', 'voice'] }[lastPlayback.pacing];
     const ico = pacingBtn.querySelector('.pill-ico');
     const lbl = pacingBtn.querySelector('.pill-lbl');
-    if (ico) setIcon(ico, timed ? 'clock' : 'mic', { size: 14 });
-    if (lbl) lbl.textContent = timed ? 'Timed' : 'Voice';
-    pacingBtn.setAttribute('aria-label', timed ? 'Timed pacing — switch to voice' : 'Voice pacing — switch to timed');
+    if (ico) setIcon(ico, pacing[0], { size: 14 });
+    if (lbl) lbl.textContent = pacing[1];
+    pacingBtn.setAttribute('aria-label', `${pacing[1]} pacing — switch to ${pacing[2]}`);
   }
+
+  // There is nothing to start or pause while you scroll yourself.
+  for (const id of ['btnPlayPause', 'btnCountdown']) $(id).hidden = lastPlayback.pacing === 'scroll';
 
   const speedWrap = $('barSpeed');
   if (speedWrap) speedWrap.hidden = lastPlayback.pacing !== 'timed';
@@ -490,8 +496,7 @@ export function initControls(cfg) {
   $('btnRestart').onclick = () => follow.restart();
   $('btnCountdown').onclick = () => follow.startCountdown();
   $('btnPacing').onclick = () => {
-    const cur = follow.getPlayback().pacing;
-    follow.setPacing(cur === 'voice' ? 'timed' : 'voice');
+    follow.setPacing(follow.nextPacing());
   };
   $('btnSpeedDown').onclick = () => {
     follow.setWpm(state.wpm - 10);

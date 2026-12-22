@@ -99,8 +99,9 @@ function record(session) {
   recorder.start(250);
 }
 
+// Timed and scrolled reading need no microphone.
 function timed() {
-  return state.pacing === 'timed' && state.mode === 'follow';
+  return state.pacing !== 'voice' && state.mode === 'follow';
 }
 
 export async function startAudio() {

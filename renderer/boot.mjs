@@ -6,7 +6,7 @@ import { renderScript } from './reader-view.mjs';
 import { computeSlides, gotoSlide, slideStep, onScriptChanged, enterMarking, leaveMarking } from './slides.mjs';
 import * as follow from './follow.mjs';
 import { enterEdit, leaveEdit, restoreDraft } from './editor.mjs';
-import { ask, clearAssist, scrollActive } from './assistant.mjs';
+import { ask, clearAssist, scrollActive, wheelActive } from './assistant.mjs';
 import { startAudio } from './audio-session.mjs';
 import { openSettings, closeSettings, refreshMics } from './settings.mjs';
 import { ACTION_LABELS, bindInfo, refreshBindings } from './shortcuts.mjs';
@@ -35,7 +35,7 @@ const COMMANDS = {
   'prev-sentence': () => follow.prevSentence(),
   'next-sentence': () => follow.nextSentence(),
   'undo-jump': () => follow.undoJump(),
-  'toggle-pacing': () => follow.setPacing(follow.getPlayback().pacing === 'voice' ? 'timed' : 'voice'),
+  'toggle-pacing': () => follow.setPacing(follow.nextPacing()),
   speed: (d) => { follow.setWpm(state.wpm + d); status(`${state.wpm} words per minute`, { info: true, ms: 1200 }); },
   font(d) {
     state.fontSize = Math.max(12, Math.min(64, state.fontSize + d));
@@ -53,6 +53,7 @@ const COMMANDS = {
   'under-camera': placeUnderCamera,
   'profile-toggle': toggleProfile,
   scroll: scrollActive,
+  wheel: wheelActive,
 };
 
 async function boot() {

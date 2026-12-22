@@ -26,6 +26,7 @@ async function start() {
   const { loadSettings, flushSettings } = require('./main/settings-store');
   const { createWindow } = require('./main/window');
   const { applyBindings, stopBindings } = require('./main/bindings');
+  const wheel = require('./main/global-scroll');
   const { setupMediaHandlers } = require('./main/media');
   const { abortAssistant } = require('./main/assistant');
   const { stopStt } = require('./main/ipc');
@@ -37,6 +38,7 @@ async function start() {
     setupMediaHandlers();
     createWindow();
     applyBindings();
+    wheel.start();
   });
 
   app.on('second-instance', updates.show);
@@ -44,6 +46,7 @@ async function start() {
   app.on('will-quit', () => {
     flushSettings();
     stopBindings();
+    wheel.stop();
     stopStt();
     abortAssistant();
   });

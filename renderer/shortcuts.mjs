@@ -12,7 +12,7 @@ export const ACTION_LABELS = {
   'prev-sentence': 'Previous sentence',
   'next-sentence': 'Next sentence',
   'undo-jump': 'Undo jump',
-  'toggle-pacing': 'Switch pacing (voice / timed)',
+  'toggle-pacing': 'Switch pacing (voice / timed / scroll)',
   'speed-down': 'Decrease timed speed',
   'speed-up': 'Increase timed speed',
   'toggle-visible': 'Show or hide window',

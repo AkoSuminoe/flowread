@@ -1,6 +1,6 @@
 import { api, $, state, on } from './state.mjs';
 import { status } from './chrome.mjs';
-import { manualScroll } from './scroll-controller.mjs';
+import { manualScroll, wheelStep } from './scroll-controller.mjs';
 
 const MAX_LINES = 500;
 const finals = [];
@@ -133,4 +133,13 @@ export function scrollActive(dir) {
   } else {
     manualScroll(step);
   }
+}
+
+// The wheel, turned over any app while the scroll keys are held.
+export function wheelActive(notches) {
+  const box = state.panel === 'settings' ? document.querySelector('#settings .pane:not([hidden])')
+    : state.editing ? $('editor')
+      : state.mode === 'assist' ? $('transcript') : null;
+  if (box) box.scrollBy({ top: wheelStep(notches) });
+  else manualScroll(wheelStep(notches));
 }

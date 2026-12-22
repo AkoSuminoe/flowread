@@ -17,7 +17,8 @@
 
 - **Follows your voice.** The line you are reading stays at one height, near your camera.
 - **Forgives mistakes.** Pause, repeat yourself or go off script and it waits. Skip a sentence and it catches up.
-- **Works without a microphone.** Timed pacing scrolls at a set number of words per minute, offline.
+- **Works without a microphone.** Timed pacing scrolls at a set number of words per minute, offline. Scroll pacing moves only when you do.
+- **Scrolls from any app.** Hold Alt and turn the wheel: your script glides while the browser or code editor under the pointer stays still. A small mark beside the pointer shows it, and recordings do not.
 - **Stays out of recordings.** One switch asks Windows to exclude the window, then checks that the setting is active.
 - **Stays out of the way.** Always on top, see-through, click-through, and controlled by global shortcuts.
 
@@ -159,13 +160,13 @@ All shortcuts work while another app is in front. New installs use **Ctrl+Shift+
 | ← / → | Back / forward 5 words | P | Sitting or standing profile |
 | Page Up / Page Down | Start of this slide, or previous / next slide | + / − | Text size |
 | J, then a number | Go to a slide | 9 / 0 | Background opacity |
-| K | Mark slides | A | Voice or timed pacing |
+| K | Mark slides | A | Voice, timed or scroll pacing |
 | ↑ / ↓ | Scroll | , / . | Slower / faster |
 | T | Reader or assistant | Space | Ask Claude |
 | M | Microphone or system audio | C | Clear transcript |
 | Q | Quit | | |
 
-Change any of them in **Settings → Shortcuts**, including mouse buttons. With the FlowRead window focused, Space pauses and ← / → move by sentence.
+Change any of them in **Settings → Shortcuts**, including mouse buttons. The keys for scrolling with the wheel (Alt by default) are in **Settings → Reading**. Windows does not let FlowRead take the wheel over an app that runs as administrator. With the FlowRead window focused, Space pauses and ← / → move by sentence.
 
 ## Hide from Screen Capture
 

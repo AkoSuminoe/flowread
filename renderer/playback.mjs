@@ -51,6 +51,7 @@ export function createPlayback({
   return {
     snapshot,
     toggle(seconds = 0) {
+      if (pacing === 'scroll') return;
       if (status === 'ready' && seconds > 0) return transition('countdown', seconds);
       transition(status === 'running' || status === 'countdown' ? 'paused' : 'running');
     },
@@ -58,7 +59,9 @@ export function createPlayback({
       credit = 0;
       transition(pacing === 'voice' ? 'running' : 'ready');
     },
-    startCountdown(seconds) { transition(seconds > 0 ? 'countdown' : 'running', seconds); },
+    startCountdown(seconds) {
+      if (pacing !== 'scroll') transition(seconds > 0 ? 'countdown' : 'running', seconds);
+    },
     setPacing(value) {
       if (pacing === value) return;
       pacing = value;

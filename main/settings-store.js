@@ -9,6 +9,7 @@ const OPACITY_DEFAULT = 0.92;
 const OPACITY_MIN = 0.2;
 const OPACITY_STEP = 0.08;
 const DEFAULT_PREFIX = 'CommandOrControl+Shift+Alt';
+const SCROLL_KEYS = ['alt', 'ctrl+alt', 'ctrl+shift', 'off'];
 let settingsFile, saveTimer;
 
 function atomicWrite(file, data) {
@@ -37,6 +38,7 @@ function validate(data, legacy) {
     opacity: Number.isFinite(data.opacity) ? Math.max(OPACITY_MIN, Math.min(1, data.opacity)) : OPACITY_DEFAULT,
     bindings,
     hideFromCapture: data.hideFromCapture !== false,
+    scrollKey: SCROLL_KEYS.includes(data.scrollKey) ? data.scrollKey : 'alt',
     hotkeyPrefix: typeof data.hotkeyPrefix === 'string' && /^(?:CommandOrControl|CmdOrCtrl|Ctrl|Control|Alt|Shift|Super)(?:\+(?:CommandOrControl|CmdOrCtrl|Ctrl|Control|Alt|Shift|Super))*$/i.test(data.hotkeyPrefix)
       ? data.hotkeyPrefix : legacy ? 'CommandOrControl+Alt' : DEFAULT_PREFIX,
   };
@@ -83,4 +85,4 @@ function saveSettings() {
   saveTimer = setTimeout(flushSettings, 300);
 }
 
-module.exports = { OPACITY_DEFAULT, OPACITY_MIN, OPACITY_STEP, loadSettings, saveSettings, flushSettings, atomicWrite, validBounds };
+module.exports = { SCROLL_KEYS, OPACITY_DEFAULT, OPACITY_MIN, OPACITY_STEP, loadSettings, saveSettings, flushSettings, atomicWrite, validBounds };

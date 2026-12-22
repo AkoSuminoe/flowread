@@ -1,4 +1,4 @@
-import { state, store, doc, emit } from './state.mjs';
+import { state, store, doc, emit, on } from './state.mjs';
 import { hash } from './script-parser.mjs';
 import { paint } from './reader-view.mjs';
 import { updateSlideLabel } from './slides.mjs';
@@ -90,6 +90,10 @@ export function jumpTo(i) {
   setPointer(tracker.moveTo(i), 'manual');
   tracking();
 }
+on('scrolled', i => {
+  ensureScript();
+  if (tracker && i !== doc.pointer) setPointer(tracker.moveTo(i), 'scroll');
+});
 export function nudge(n) { jumpTo(doc.pointer + n); }
 export function restart() { playback.restart(); jumpTo(0); }
 const sentenceAt = p => doc.sentences.findLastIndex(w => w <= p);
@@ -112,6 +116,8 @@ export function setPacing(p) {
   store.set('pacing', p);
   playback.setPacing(p);
 }
+const PACINGS = ['voice', 'timed', 'scroll'];
+export function nextPacing() { return PACINGS[(PACINGS.indexOf(state.pacing) + 1) % PACINGS.length]; }
 export function setWpm(n) {
   state.wpm = Math.max(60, Math.min(260, n));
   store.set('wpm', String(state.wpm));

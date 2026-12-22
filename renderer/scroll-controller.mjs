@@ -1,7 +1,8 @@
-import { $, state, doc, on } from './state.mjs';
+import { $, state, doc, on, emit } from './state.mjs';
 import { wordBox } from './reader-view.mjs';
 
-let frame = null, motion, target, manualUntil = 0, manualPointer;
+const GLIDE_MS = 85; // time constant: most of the way in a fifth of a second, then a soft stop
+let frame = null, motion, target, manualUntil = 0, manualPointer, glide = null;
 export function readingRatio() { return { top: 0.12, upper: 0.26, center: 0.5 }[state.focusPos] ?? 0.26; }
 export function isManual() { return performance.now() < manualUntil; }
 
@@ -9,6 +10,7 @@ function stop() {
   if (frame !== null) cancelAnimationFrame(frame);
   frame = null;
   motion = null;
+  glide = null;
 }
 
 function suspend() {
@@ -18,9 +20,48 @@ function suspend() {
   manualPointer = doc.pointer;
 }
 
+// Glides towards the new place. Turning the wheel again moves the goal, so quick turns add up.
 export function manualScroll(deltaPx) {
+  const root = $('follow');
+  const position = glide?.position ?? root.scrollTop;
+  const goal = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, (glide?.goal ?? position) + deltaPx));
   suspend();
-  $('follow').scrollTop += deltaPx;
+  if (reduced()) {
+    root.scrollTop = goal;
+    return;
+  }
+  glide = { position, goal, last: performance.now() };
+  frame = requestAnimationFrame(glideOn);
+}
+
+function glideOn(now) {
+  const elapsed = Math.min(50, Math.max(0, now - glide.last));
+  glide.last = now;
+  glide.position += (glide.goal - glide.position) * (1 - Math.exp(-elapsed / GLIDE_MS));
+  const done = Math.abs(glide.goal - glide.position) < 0.5;
+  $('follow').scrollTop = done ? glide.goal : glide.position;
+  if (done) return stop();
+  frame = requestAnimationFrame(glideOn);
+}
+
+// One turn of the wheel moves about two and a half lines, whatever the text size.
+export function wheelStep(notches) {
+  return notches * Math.max(60, 2.5 * state.fontSize * state.lineHeight);
+}
+
+// The word that starts the line nearest to the reading line.
+function wordAtReadingLine() {
+  const root = $('follow');
+  const y = root.scrollTop + root.clientHeight * readingRatio();
+  const halfLine = state.fontSize * state.lineHeight / 2;
+  let low = 0, high = doc.words.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const { top, height } = wordBox(mid);
+    if (top + height / 2 + halfLine < y) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 function reduced() {
@@ -96,6 +137,12 @@ export function scheduleScroll(instant = false, explicit = false) {
 
 window.addEventListener('wheel', event => {
   if ($('follow')?.contains(event.target)) suspend();
+}, { passive: true, capture: true });
+// Without speech or a set speed, your own scrolling decides where you are in the script.
+window.addEventListener('scroll', event => {
+  if (state.pacing !== 'scroll' || event.target !== $('follow') || !doc.words.length || !isManual()) return;
+  if (state.marking || state.editing) return;
+  emit('scrolled', wordAtReadingLine());
 }, { passive: true, capture: true });
 const realign = () => scheduleScroll(true);
 window.addEventListener('resize', realign);

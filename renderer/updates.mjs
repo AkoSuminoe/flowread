@@ -18,7 +18,7 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-const ACTIVE_MOVE_REASONS = new Set(['speech', 'resync', 'timed']);
+const ACTIVE_MOVE_REASONS = new Set(['speech', 'resync', 'timed', 'scroll']);
 const ACTIVE_WINDOW_MS = 60_000;
 const MB = 1024 * 1024;
 const KB = 1024;

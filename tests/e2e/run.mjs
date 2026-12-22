@@ -7,6 +7,7 @@ import path from 'node:path';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const wanted = process.argv.slice(2);
 const groups = readdirSync(dir).filter((f) => f.endsWith('.e2e.cjs')).filter((f) => !wanted.length || wanted.some((w) => f.startsWith(w)));
+const alone = groups.filter((f) => f.startsWith('wheel')).map((f) => groups.splice(groups.indexOf(f), 1)[0]);
 const LIMIT = 2; // groups; each group runs three apps at once
 // Fail at once on a file that cannot load instead of waiting for every launch to time out.
 const root = path.join(dir, '..', '..');
@@ -36,4 +37,7 @@ const next = async () => {
   await next();
 };
 await Promise.all(Array.from({ length: LIMIT }, next));
+// These use the real pointer and keys, so no other test window may be in the way.
+groups.push(...alone);
+while (groups.length) await next();
 process.exit(failed ? 1 : 0);

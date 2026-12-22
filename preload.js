@@ -71,6 +71,10 @@ contextBridge.exposeInMainWorld('overlay', {
     set: (on) => ipcRenderer.invoke('capture:set', !!on),
     onStatus: event('capture:status'),
   },
+  wheel: {
+    get: () => ipcRenderer.invoke('wheel:get'),
+    set: (key) => ipcRenderer.invoke('wheel:set', key),
+  },
   keys: {
     // Never returns key values, only where each one comes from.
     status: () => ipcRenderer.invoke('keys:status'),
