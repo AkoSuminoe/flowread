@@ -2,7 +2,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { setTimeout: sleep } = require('timers/promises');
 const pkg = require('../../package.json');
-const { fs, inspect, atomic, readJson } = require('./files');
+const { fs, inspect, locked, atomic, readJson } = require('./files');
 const { openEnvelope, compareVersions } = require('./manifest');
 const { trust } = require('./feed');
 const windows = require('./windows');
@@ -55,9 +55,13 @@ function copyData(dir, userData, restoring) {
   }
   for (const name of dataFiles) {
     const live = path.join(userData, name), saved = path.join(snapshot, name);
-    if (restoring) clear(live);
-    const source = restoring ? saved : live;
-    if (inspect(source)) walk(source, restoring ? live : saved);
+    if (!restoring) { if (inspect(live)) walk(live, saved); continue; }
+    // Copy first, so a full disk cannot leave the user with neither version.
+    const incoming = live + '.restore';
+    clear(incoming);
+    if (inspect(saved)) walk(saved, incoming);
+    clear(live);
+    if (inspect(incoming)) fs.renameSync(incoming, live);
   }
 }
 
@@ -70,7 +74,6 @@ function createRecovery({
   const journal = path.join(dir, 'job.json');
   const result = path.join(dir, 'result.json');
   const request = path.join(dir, 'open.json');
-  const running = path.join(dir, 'running.json');
   const read = () => readJson(journal);
   const record = job => atomic(journal, job);
 
@@ -78,7 +81,7 @@ function createRecovery({
     const manifest = openEnvelope(envelope, identity);
     const folder = path.dirname(executable), exe = path.basename(executable);
     const job = {
-      id: randomUUID(), stage: 'prepared', pid: process.pid, folder, exe, userData, installer,
+      id: randomUUID(), stage: 'prepared', folder, exe, userData, installer,
       from, to: manifest.version, restart, envelope,
     };
     validatePaths(dir, job);
@@ -89,9 +92,9 @@ function createRecovery({
     const temp = previous + '.new';
     clear(temp);
     walk(folder, temp);
-    fs.renameSync(path.join(temp, exe), path.join(temp, recoveryName));
-    clear(previous);
-    fs.renameSync(temp, previous);
+    await patiently(() => fs.renameSync(path.join(temp, exe), path.join(temp, recoveryName)));
+    await patiently(() => clear(previous));
+    await patiently(() => fs.renameSync(temp, previous));
     if (shuttingDown()) throw new Error('Windows is shutting down.');
     record(job);
     try {
@@ -110,10 +113,7 @@ function createRecovery({
     if (!job || job.stage === 'done' || path.relative(job.folder, path.dirname(executable))) return false;
     atomic(request, job.id);
     if (read()?.stage === 'done') return false;
-    const active = readJson(running);
-    if (active?.id === job.id) {
-      try { process.kill(active.pid, 0); return true; } catch { /* Restart after an interruption. */ }
-    }
+    // A second helper quits at once if the first is still at work.
     try { await launch(helper, ['--recover']); } catch {
       // Without its helper the job can never finish; do not keep the app from starting.
       record({ ...job, stage: 'done' });
@@ -123,11 +123,10 @@ function createRecovery({
     return true;
   }
 
-  // Virus scanners can hold new files open for a moment.
-  async function patiently(task, tries = 10) {
+  async function patiently(task, tries = 30) {
     for (let i = 1; ; i++) {
       try { return task(); } catch (err) {
-        if (i === tries || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(err.code)) throw err;
+        if (i === tries || !locked(err)) throw err;
         await sleep(1000);
       }
     }
@@ -140,7 +139,7 @@ function createRecovery({
       clear(job.folder);
       walk(previous, job.folder);
     });
-    fs.renameSync(path.join(job.folder, recoveryName), path.join(job.folder, job.exe));
+    await patiently(() => fs.renameSync(path.join(job.folder, recoveryName), path.join(job.folder, job.exe)));
     await patiently(() => copyData(dir, job.userData, true));
   }
 
@@ -151,14 +150,14 @@ function createRecovery({
   }
 
   function tidy() {
-    for (const name of fs.readdirSync(dir)) if (/^(probe|startup)-/.test(name)) {
+    for (const name of fs.readdirSync(dir)) if (/^((probe|startup)-|data$)/.test(name)) {
       try { clear(path.join(dir, name)); } catch { /* Next time. */ }
     }
   }
 
   return {
-    dir, registry, helper, previous, record, read, restore, keepUserFiles, tidy, prepare, resume, launch, result, running, request,
-    snapshot: job => copyData(dir, job.userData, false),
+    dir, registry, helper, previous, record, read, restore, keepUserFiles, tidy, prepare, resume, launch, result, request,
+    snapshot: job => patiently(() => copyData(dir, job.userData, false)),
     consumeResult: () => fs.rmSync(result, { force: true }),
   };
 }

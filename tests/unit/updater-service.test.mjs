@@ -66,7 +66,11 @@ test('cached signed installer is verified offline, including checks for tamperin
   fs.writeFileSync(file, 'short');
   const third = start({ download: assert.fail });
   await third.start();
-  assert.equal(third.get().error.code, 'verification');
+  assert.equal(third.get().state, 'idle');
+  let downloads = 0;
+  const fourth = start({ async download() { downloads++; fs.writeFileSync(file, bytes); return file; } });
+  assert.equal((await fourth.check()).state, 'ready', 'a damaged copy is downloaded again');
+  assert.equal(downloads, 1);
 });
 
 test('cancel and offline do not block the next check', async t => {

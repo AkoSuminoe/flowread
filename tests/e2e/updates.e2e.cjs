@@ -225,24 +225,16 @@ suite([
     assert.equal(await statusText(), 'Update failed. FlowRead 2.1.0 was restored.');
   }],
 
-  ['preferences, dependent switches, channel, portable and dataFallback', { script: SCRIPT }, async (t) => {
+  ['preferences, channel, portable and dataFallback', { script: SCRIPT }, async (t) => {
     await installMock(t, { status: baseStatus({ state: 'current' }) });
     await reloadReady(t);
     await openUpdatesTab(t);
 
-    // Turning off automatic checking disables dependent switches.
+    // The other switches also apply to a manual check, so they stay available.
     await t.page.click('#setUpdCheck');
     await sleep(60);
     assert.equal(await t.page.locator('#setUpdCheck').getAttribute('aria-checked'), 'false');
-    assert.equal(await t.page.locator('#setUpdDownload').isDisabled(), true);
-    assert.equal(await t.page.locator('#setUpdInstallOnQuit').isDisabled(), true);
-    assert.equal(await t.page.locator('#setUpdNotify').isDisabled(), true);
-
-    await t.page.click('#setUpdCheck');
-    await sleep(60);
-    assert.equal(await t.page.locator('#setUpdDownload').isDisabled(), false);
-    assert.equal(await t.page.locator('#setUpdInstallOnQuit').isDisabled(), false);
-    assert.equal(await t.page.locator('#setUpdNotify').isDisabled(), false);
+    for (const id of ['Download', 'InstallOnQuit', 'Notify']) assert.equal(await t.page.locator('#setUpd' + id).isDisabled(), false);
 
     await t.page.click('#setUpdDownload');
     await t.page.click('#setUpdInstallOnQuit');
@@ -268,8 +260,10 @@ suite([
     assert.equal(await t.page.locator('#updKind').innerText(), 'Portable');
     assert.equal(await t.page.locator('#fieldUpdDownload').isVisible(), false);
     assert.equal(await t.page.locator('#fieldUpdInstallOnQuit').isVisible(), false);
+    await pushStatus(t, { dataFallback: false });
     assert.equal(await t.page.locator('#updPortableNote').isVisible(), true);
     assert.match(await t.page.locator('#updPortableNote').innerText(), /FlowRead Data/);
+    await pushStatus(t, { dataFallback: true });
     assert.equal(await t.page.locator('#updDataFallback').isVisible(), true);
     assert.equal(
       await t.page.locator('#updDataFallback').innerText(),
@@ -324,6 +318,26 @@ suite([
     assert.ok(notesInfo.text.includes('[md link](https://evil.example)'));
   }],
 
+  ['a copy that cannot update itself offers the manual download; failures stay readable', { script: SCRIPT }, async (t) => {
+    const buttons = () => t.page.locator('#updActions button:visible').allInnerTexts();
+    const text = () => t.page.innerText('#updStatusText');
+    await installMock(t, { status: baseStatus({ state: 'available', latestVersion: '2.2.0', canInstall: false }) });
+    await reloadReady(t);
+    await openUpdatesTab(t);
+    assert.deepEqual(await buttons(), ['Download manually']);
+    assert.equal(await t.page.isVisible('#setUpdDownload'), false);
+    await pushStatus(t, { portable: true, dataFallback: true });
+    assert.deepEqual(await buttons(), ['Download manually']);
+    assert.equal(await t.page.isVisible('#updPortableNote'), false);
+    await pushStatus(t, { portable: false, dataFallback: false, canInstall: true, state: 'ready', error: { code: 'prepare', message: 'Could not prepare the update.' } });
+    assert.equal(await text(), 'Could not prepare the update.');
+    await pushStatus(t, { state: 'failed', error: { code: 'blocked', message: 'This version failed before.' }, result: { ok: false, message: 'The update failed. Your previous version was restored.' } });
+    assert.match(await text(), /previous version was restored/);
+    assert.match(await t.page.getAttribute('#tab-updates', 'aria-label'), /failed/);
+    await t.page.focus('#btnUpdRetry');
+    await pushStatus(t, { state: 'downloading', result: null, error: null });
+    assert.equal(await t.page.evaluate(() => document.activeElement.id), 'btnUpdCancel', 'focus moves to the next button');
+  }],
   ['update dot on settings buttons and Updates tab obeys prefs.notify', { script: SCRIPT }, async (t) => {
     await installMock(t, { status: baseStatus({ state: 'available', latestVersion: '2.2.0', prefs: { notify: true } }) });
     await reloadReady(t);

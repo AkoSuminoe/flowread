@@ -30,7 +30,7 @@ function createState(dir, version, result) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
   if (!Array.isArray(data.failed)) data.failed = [];
   data.seen ||= version;
-  if (result && !result.ok && !data.failed.includes(result.to)) data.failed.push(result.to);
+  if (result && !result.ok && !result.untouched && !data.failed.includes(result.to)) data.failed.push(result.to);
   function save() {
     try { atomic(file, data); return true; }
     catch { log('state write failed'); return false; }
@@ -38,7 +38,7 @@ function createState(dir, version, result) {
   function changelog() {
     for (const root of [path.join(__dirname, '../..'), process.resourcesPath]) {
       if (!root) continue;
-      try { return require('fs').readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'); }
+      try { return require('fs').readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8').replace(/^[^]*?(?=^## \d)/m, ''); }
       catch { /* The changelog may be packaged outside app.asar. */ }
     }
     return '';

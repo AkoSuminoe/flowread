@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { fixture, identity, bytes, release } from './helpers/updater.mjs';
 import { createRecovery } from '../../main/updater/recovery.js';
 import { recover } from '../../main/updater/helper.js';
-import { registry, waitForExit } from '../../main/updater/windows.js';
+import { execFileSync } from 'node:child_process';
+import { registry, readValue, waitForExit } from '../../main/updater/windows.js';
 import { readJson, atomic } from '../../main/updater/files.js';
 
 async function prepare(t, restart = false) {
@@ -28,10 +29,9 @@ async function prepare(t, restart = false) {
   const calls = [], launches = [], runs = [];
   const reg = registry('test-guid', dir, async (_exe, args) => {
     calls.push(args);
-    if (args[0] === 'query') return 'InstallLocation   REG_SZ    ' + folder;
     if (args[0] === 'export') fs.writeFileSync(args[2], args[1]);
     if (args[0] === 'import') assert.match(fs.readFileSync(args[1], 'utf8'), /test-guid/);
-  });
+  }, () => folder);
   const recovery = createRecovery({ dir, registry: reg, identity, launch: async (...args) => { launches.push(args); } });
   const options = { executable, userData, from: '2.0.0', restart, installer, envelope: release().envelope };
   await recovery.prepare(options);
@@ -75,7 +75,7 @@ for (const stage of ['prepared', 'snapshotted', 'installing', 'checking', 'commi
     assert.equal(fs.readFileSync(r.helper, 'utf8'), 'old');
     assert.ok(calls.some(args => args[0] === 'add' && args[3].startsWith('!')));
     if (stage !== 'prepared') {
-      r.snapshot(job);
+      await r.snapshot(job);
       await r.registry.snapshot();
       if (stage !== 'snapshotted') install();
       r.record({ ...job, stage });
@@ -107,9 +107,6 @@ for (const fault of ['installer', 'version', 'nonce', 'timeout']) {
     const { recovery: r, deps, restored, launches, executable } = await prepare(t);
     assert.equal(await r.resume(executable), true);
     assert.equal(launches.length, 2);
-    atomic(r.running, { id: r.read().id, pid: process.pid });
-    assert.equal(await r.resume(executable), true);
-    assert.equal(launches.length, 2);
     await recover(r, {
       ...deps,
       async run(file, args, ms) {
@@ -139,10 +136,35 @@ for (const fault of ['app still running', 'signature', 'size', 'digest']) {
   });
 }
 
-test('waits for the pid and other processes in the installation folder', async () => {
+test('waits for the installer and every process in the installation folder', async () => {
   let attempts = 0;
   const folder = path.resolve('tests/unit');
-  const rows = [[{ Id: 101 }], [{ Id: 102, Path: path.join(folder, 'sub', 'app.exe') }], []];
-  assert.ok(await waitForExit({ folder, pid: 101, installer: 'setup.exe' }, async () => JSON.stringify(rows[attempts++])));
+  const rows = [[{ Path: 'setup.exe' }], [{ Path: path.join(folder, 'sub', 'app.exe') }], [{ Path: null }, { Path: folder + ' other.exe' }]];
+  assert.ok(await waitForExit({ folder, installer: 'setup.exe' }, async () => JSON.stringify(rows[attempts++])));
   assert.equal(attempts, 3);
+});
+
+test('registry values keep letters outside the console code page', t => {
+  const key = 'Software\\flowread-unit-' + process.pid, folder = 'C:\\Users\\José Ğış 日本\\FlowRead';
+  t.after(() => execFileSync('reg.exe', ['delete', 'HKCU\\' + key, '/f']));
+  execFileSync('reg.exe', ['add', 'HKCU\\' + key, '/v', 'InstallLocation', '/d', folder, '/f']);
+  assert.equal(readValue(key, 'InstallLocation'), folder);
+  assert.equal(readValue(key, 'Missing'), null);
+});
+
+test('a restore that cannot copy leaves the current settings alone', async t => {
+  const { recovery: r, job, settings, install } = await prepare(t);
+  await r.snapshot(job);
+  install();
+  t.mock.method(fs, 'copyFileSync', () => { throw Object.assign(new Error(), { code: 'ENOSPC' }); }, { times: 1 });
+  const saved = path.join(r.dir, 'previous');
+  assert.ok(fs.existsSync(saved));
+  await assert.rejects(r.restore(job), { code: 'ENOSPC' });
+  assert.equal(fs.readFileSync(settings, 'utf8'), 'changed');
+});
+
+test('an attempt that changed nothing may be tried again', async t => {
+  const { recovery: r, deps } = await prepare(t);
+  await recover(r, { ...deps, wait: async () => false });
+  assert.equal(readJson(r.result).untouched, true);
 });

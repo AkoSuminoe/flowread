@@ -188,7 +188,7 @@ On by default. FlowRead asks Windows to exclude its window from capture, then re
 
 ## Development
 
-Install [Node.js](https://nodejs.org) 22.12 or newer, then:
+Install [Node.js](https://nodejs.org) 22.18 or newer, then:
 
 ```
 git clone https://github.com/AkoSuminoe/flowread.git

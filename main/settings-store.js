@@ -3,6 +3,7 @@ const fs = require('fs');
 const { app } = require('electron');
 const { ctx } = require('./context');
 const { preferences } = require('./updater/state');
+const { insist } = require('./updater/files');
 
 const OPACITY_DEFAULT = 0.92;
 const OPACITY_MIN = 0.2;
@@ -14,7 +15,7 @@ function atomicWrite(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(data, null, 2), { flush: true });
-  fs.renameSync(temp, file);
+  insist(() => fs.renameSync(temp, file));
 }
 
 function validBounds(b) {
@@ -50,7 +51,7 @@ function loadSettings() {
   settingsFile = file;
   let data = {}, legacy = false;
   try {
-    const raw = fs.readFileSync(file, 'utf8');
+    const raw = insist(() => fs.readFileSync(file, 'utf8'));
     try {
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();

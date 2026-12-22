@@ -11,3 +11,8 @@ test('the page is recognised however its address is written', () => {
   assert.ok(isPage(url.replace('index', '%69ndex')), 'escaped the way Node escapes ~ in short folder names');
   for (const other of [url.replace('index', 'other'), 'https://example.com/index.html', 'file:///', '', undefined]) assert.equal(isPage(other), false, String(other));
 });
+
+test('the changelog in the app starts with the newest release', () => {
+  const { createState } = createRequire(import.meta.url)('../../main/updater/state.js');
+  assert.match(createState(ROOT, '0.0.0').changelog(), /^## \d/);
+});

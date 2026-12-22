@@ -8,7 +8,7 @@ const windows = require('./windows');
 async function recover(recovery, {
   identity = trust, wait = windows.waitForExit, run = windows.run,
 } = {}) {
-  const { dir, registry, helper, running, request, read, record } = recovery;
+  const { dir, registry, helper, request, read, record } = recovery;
   const job = read();
   if (!job || job.stage === 'done') return registry.disarm();
   validatePaths(dir, job);
@@ -19,8 +19,8 @@ async function recover(recovery, {
     record(job);
   }
 
-  async function finish(ok, message) {
-    atomic(recovery.result, { ok, from: job.from, to: job.to, message });
+  async function finish(ok, message, untouched = false) {
+    atomic(recovery.result, { ok, untouched, from: job.from, to: job.to, message });
     stage('done');
     recovery.tidy();
     await registry.disarm();
@@ -42,49 +42,46 @@ async function recover(recovery, {
     if (answer?.id !== job.id || answer.version !== job.to) throw new Error('Startup check failed.');
   }
 
-  atomic(running, { id: job.id, pid: process.pid });
-  try {
-    await registry.arm(helper);
-    if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
-    const untouched = ['prepared', 'snapshotted'].includes(job.stage);
-    const exited = await wait(job).catch(() => false);
-    if (!exited) {
-      if (untouched) return await finish(false, 'FlowRead could not close. Nothing was changed.');
-      throw new Error('Waiting for FlowRead to close.');
-    }
+  await registry.arm(helper);
+  if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
+  const untouched = ['prepared', 'snapshotted'].includes(job.stage);
+  const exited = await wait(job).catch(() => false);
+  if (!exited) {
+    if (untouched) return await finish(false, 'FlowRead could not close. Nothing was changed.', true);
+    throw new Error('Waiting for FlowRead to close.');
+  }
 
-    // An interrupted installer may have replaced only part of the app.
-    if (job.stage === 'installing') stage('restoring');
-    if (job.stage === 'prepared') {
-      try {
-        if (!await registry.matches(job.folder)) throw new Error('Install location changed.');
-        recovery.snapshot(job);
-        await registry.snapshot();
-      } catch { return await finish(false, 'Could not save a recovery copy. Nothing was changed.'); }
-      stage('snapshotted');
-    }
-    if (job.stage === 'snapshotted') {
-      try { await checkInstaller(); }
-      catch { return await finish(false, 'Could not verify the installer. Nothing was changed.'); }
-      stage('installing');
-      try {
-        await run(job.installer, ['/S', '--updated'], 300000);
-        stage('checking');
-      } catch { stage('restoring'); }
-    }
-    if (job.stage === 'checking') {
-      try { await checkStartup(); recovery.keepUserFiles(job); stage('committed'); }
-      catch { stage('restoring'); }
-    }
-    if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
-    if (job.stage === 'restoring') {
-      if (!await wait(job)) throw new Error('Cannot restore while FlowRead is running.');
-      await recovery.restore(job);
-      await registry.restore();
-      return await finish(false, 'The update failed. Your previous version was restored.');
-    }
-    throw new Error('Unknown recovery stage.');
-  } finally { fs.rmSync(running, { force: true }); }
+  // An interrupted installer may have replaced only part of the app.
+  if (job.stage === 'installing') stage('restoring');
+  if (job.stage === 'prepared') {
+    try {
+      if (!await registry.matches(job.folder)) throw new Error('Install location changed.');
+      await recovery.snapshot(job);
+      await registry.snapshot();
+    } catch { return await finish(false, 'Could not save a recovery copy. Nothing was changed.', true); }
+    stage('snapshotted');
+  }
+  if (job.stage === 'snapshotted') {
+    try { await checkInstaller(); }
+    catch { return await finish(false, 'Could not verify the installer. Nothing was changed.', true); }
+    stage('installing');
+    try {
+      await run(job.installer, ['/S', '--updated'], 300000);
+      stage('checking');
+    } catch { stage('restoring'); }
+  }
+  if (job.stage === 'checking') {
+    try { await checkStartup(); recovery.keepUserFiles(job); stage('committed'); }
+    catch { stage('restoring'); }
+  }
+  if (job.stage === 'committed') return await finish(true, 'FlowRead was updated.');
+  if (job.stage === 'restoring') {
+    if (!await wait(job)) throw new Error('Cannot restore while FlowRead is running.');
+    await recovery.restore(job);
+    await registry.restore();
+    return await finish(false, 'The update failed. Your previous version was restored.');
+  }
+  throw new Error('Unknown recovery stage.');
 }
 
 function startHelper(app) {

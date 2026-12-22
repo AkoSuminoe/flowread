@@ -2,7 +2,7 @@ import { api, $, store, state, doc, on, emit } from './state.mjs';
 import { status, renderChrome, expandWindow, restoreWindow } from './chrome.mjs';
 import { applyView, renderProfile, switchProfile, placeUnderCamera } from './profiles.mjs';
 import { paraStarts, updateSlideSummary, setSlideMode, enterMarking, leaveMarking } from './slides.mjs';
-import { enterEdit, leaveEdit, loadScript, openScriptFile, hasUnsavedText } from './editor.mjs';
+import { enterEdit, leaveEdit, bringIn, openScriptFile, hasUnsavedText } from './editor.mjs';
 import * as follow from './follow.mjs';
 import { startAudio } from './audio-session.mjs';
 import { clearBindMsg, refreshBindings, stopCapture } from './shortcuts.mjs';
@@ -377,7 +377,7 @@ $('btnRemoveAnthropic').onclick = () => removeKey('anthropic', 'keyAnthropic', '
 
 $('btnBuiltin').onclick = async () => {
   const r = await api.script.builtin();
-  if (r.ok) loadScript(r.text, r.name);
+  if (r.ok) bringIn(r.text, r.name);
   else status('Could not load sample script: ' + (r.error || 'unknown error'), { ms: 5000 });
 };
 $('btnOpen').onclick = openScriptFile;

@@ -1,8 +1,8 @@
 const path = require('path');
-const { fs, inspect, verify, invalid } = require('./files');
+const { fs, inspect, insist, verify, invalid } = require('./files');
 const { offline } = require('./feed');
 
-async function downloadPortable({ exe, url, info, signal, progress, verifying, fetch = (...args) => require('electron').net.fetch(...args) }) {
+async function downloadPortable({ exe, url, info, signal, progress, verifying, stall = 60000, fetch = (...args) => require('electron').net.fetch(...args) }) {
   const file = path.join(path.dirname(exe), info.name);
   const part = file + '.part';
   const tagFile = part + '.etag';
@@ -13,8 +13,8 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, f
   }
   if (fs.existsSync(file)) {
     verifying();
-    await verify(file, info, signal);
-    return file;
+    try { await verify(file, info, signal); return file; }
+    catch (err) { if (err.code !== 'verification') throw err; } // An unfinished copy: replaced below.
   }
 
   let offset = inspect(part)?.size || 0;
@@ -22,7 +22,10 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, f
   if (offset > info.size || !tag || tag.startsWith('W/')) offset = 0;
   while (offset < info.size) {
     const headers = offset ? { Range: 'bytes=' + offset + '-', 'If-Range': tag } : {};
-    const response = await fetch(url, { signal, headers, cache: 'no-store' }).catch(() => { throw offline(); });
+    const silent = new AbortController(); // ends a connection that stopped sending
+    const timer = setTimeout(() => silent.abort(), stall);
+    const either = signal ? AbortSignal.any([signal, silent.signal]) : silent.signal;
+    const response = await fetch(url, { signal: either, headers, cache: 'no-store' }).catch(() => { clearTimeout(timer); throw offline(); });
     const etag = response.headers.get('etag') || '';
     if (response.status === 200) offset = 0;
     else if (response.status === 206 && offset) {
@@ -46,15 +49,17 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, f
       if (!offset) fs.writeFileSync(tagFile, etag);
       for await (const chunk of response.body) {
         signal?.throwIfAborted();
+        timer.refresh();
         if ((offset += chunk.length) > info.size) throw invalid();
         await handle.writeFile(chunk);
         progress(offset, info.size);
       }
       await handle.sync();
     } catch (err) {
-      if (err instanceof TypeError || err.code === 'ECONNRESET') throw offline();
+      signal?.throwIfAborted();
+      if (silent.signal.aborted || err instanceof TypeError || err.code === 'ECONNRESET') throw offline();
       throw err;
-    } finally { await handle.close(); }
+    } finally { clearTimeout(timer); await handle.close(); }
     if (offset !== info.size) throw offline();
   }
   verifying();
@@ -64,7 +69,7 @@ async function downloadPortable({ exe, url, info, signal, progress, verifying, f
     throw err;
   }
   signal?.throwIfAborted();
-  fs.renameSync(part, file);
+  insist(() => fs.renameSync(part, file));
   fs.rmSync(tagFile, { force: true });
   return file;
 }

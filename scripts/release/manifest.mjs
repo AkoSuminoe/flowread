@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import updater from '../../main/updater/manifest.js';
 import keys from '../../main/updater/keys.json' with { type: 'json' };
 import pkg from '../../package.json' with { type: 'json' };
@@ -75,7 +74,7 @@ export async function create(dist, out, keyFile) {
   await verify(out);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [action, dir, out, flag, file, ...extra] = process.argv.slice(2);
   try {
     if (action === 'verify' && dir && out === undefined) await verify(dir);

@@ -61,7 +61,7 @@ function createService({
     catch (err) {
       if (active.signal.aborted) change(readyFile ? 'ready' : release ? 'available' : 'idle');
       else {
-        const code = Object.hasOwn(messages, err.code) ? err.code : 'failed';
+        const code = err.code === 'ENOSPC' ? 'space' : Object.hasOwn(messages, err.code) ? err.code : 'failed';
         if (code === 'verification' && release) {
           if (!data.failed.includes(status.latestVersion)) data.failed.push(status.latestVersion);
           delete data.cache;
@@ -78,7 +78,14 @@ function createService({
     if (!cache || cache.version !== status.latestVersion || !fs.existsSync(cache.file)) return false;
     if (portable && path.dirname(cache.file) !== path.dirname(portableExe)) return false;
     change('verifying');
-    await verify(cache.file, asset(release.manifest), signal);
+    try { await verify(cache.file, asset(release.manifest), signal); }
+    catch (err) {
+      if (err.code !== 'verification') throw err;
+      delete data.cache; // Damaged after it was checked: download it again.
+      save();
+      change('available');
+      return false;
+    }
     signal.throwIfAborted();
     readyFile = cache.file;
     change('ready');
@@ -121,7 +128,6 @@ function createService({
   }
 
   async function discover(signal, retry = false) {
-    status.result = null;
     change('checking');
     let candidate;
     try { candidate = await feed.check(status.prefs.channel, currentVersion, signal); }
@@ -168,7 +174,9 @@ function createService({
           || (status.prefs.channel === 'stable' && manifest.channel !== 'stable')) return;
       if (data.cache.version !== manifest.version || !fs.existsSync(data.cache.file)) return;
       select({ manifest, envelope: data.cache.envelope, base: feed.releases + '/download/v' + manifest.version + '/' });
-      if (!await fromCache(signal)) select(null);
+      if (await fromCache(signal)) return;
+      select(null);
+      change('idle');
     });
   }
 
@@ -205,14 +213,17 @@ function createService({
       start();
     },
     stop() { stopped = true; clearTimeout(timer); active?.abort(); },
-    check: () => run(discover),
+    check() { status.result = null; return run(discover); },
     cancel() { deferred = false; active?.abort(); return get(); },
     download: () => run(signal => transfer(signal)),
-    retry: () => run(signal => {
-      if (!release) return discover(signal, true);
-      clearFailure();
-      return transfer(signal);
-    }),
+    retry() {
+      status.result = null;
+      return run(signal => {
+        if (!release) return discover(signal, true);
+        clearFailure();
+        return transfer(signal);
+      });
+    },
     setBusy(value) {
       busy = value === true;
       if (!busy && deferred) { deferred = false; return run(signal => transfer(signal, true)); }

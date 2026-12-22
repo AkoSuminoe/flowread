@@ -5,7 +5,7 @@
   "main": "main.js",
   "private": true,
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "scripts": {
     "start": "electron .",

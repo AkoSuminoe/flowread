@@ -5,7 +5,7 @@ import { hash } from './script-parser.mjs';
 import { renderScript } from './reader-view.mjs';
 import { computeSlides, gotoSlide, slideStep, onScriptChanged, enterMarking, leaveMarking } from './slides.mjs';
 import * as follow from './follow.mjs';
-import { enterEdit, leaveEdit } from './editor.mjs';
+import { enterEdit, leaveEdit, restoreDraft } from './editor.mjs';
 import { ask, clearAssist, scrollActive } from './assistant.mjs';
 import { startAudio } from './audio-session.mjs';
 import { openSettings, closeSettings, refreshMics } from './settings.mjs';
@@ -84,6 +84,7 @@ async function boot() {
   }
 
   if (!state.script.trim()) enterEdit();
+  restoreDraft();
   startAudio();
   initUpdates(cfg);
 }

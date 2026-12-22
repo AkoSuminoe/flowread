@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 
-concurrency: release-${{ github.ref }}
+concurrency: release
 
 env:
   TAG: ${{ github.ref_name }}
@@ -14,6 +14,7 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    environment: release
     outputs:
       digest: ${{ steps.upload.outputs.artifact-digest }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -31,6 +32,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           git merge-base --is-ancestor HEAD origin/main
       - run: npm ci
+      - run: node node_modules/electron/install.js
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
@@ -44,7 +46,8 @@ jobs:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: |
-          if ($env:CSC_LINK -and $env:CSC_KEY_PASSWORD) {
+          if ([bool]$env:CSC_LINK -ne [bool]$env:CSC_KEY_PASSWORD) { throw 'Set both CSC_LINK and CSC_KEY_PASSWORD, or neither.' }
+          if ($env:CSC_LINK) {
             npm run dist -- --config.forceCodeSigning=true
           } else {
             Remove-Item Env:CSC_LINK, Env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
@@ -88,6 +91,10 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > tags.txt
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "$TAG moved to another commit."
+            exit 1
+          fi
           if grep -Fxq -- "$TAG" tags.txt; then
             echo "A release or draft already exists for $TAG."
             exit 1

@@ -10,24 +10,31 @@ function readJson(file, fallback = null) {
   }
 }
 
+// Virus scanners can hold new files open for a moment.
+const locked = err => ['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(err.code);
+function insist(task, tries = 10) {
+  for (let i = 1; ; i++) {
+    try { return task(); } catch (err) {
+      if (i === tries || !locked(err)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 function atomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + '.' + crypto.randomUUID() + '.tmp';
   try {
     fs.writeFileSync(temp, JSON.stringify(value), { flag: 'wx', flush: true });
-    fs.renameSync(temp, file);
+    insist(() => fs.renameSync(temp, file));
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
-let attributes;
 function inspect(file) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return;
-  if (process.platform === 'win32') {
-    attributes ||= require('koffi').load('kernel32.dll').func('uint32_t __stdcall GetFileAttributesW(str16)');
-    if (attributes(file) & 0x400) throw new Error('Cannot update through a linked folder.');
-  }
-  if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) throw new Error('Unexpected file type.');
+  if (stat.isSymbolicLink()) throw new Error('Cannot update through a linked folder.'); // Junctions included.
+  if (!stat.isFile() && !stat.isDirectory()) throw new Error('Unexpected file type.');
   return stat;
 }
 
@@ -43,4 +50,4 @@ async function verify(file, info, signal) {
   if (hash.digest('hex') !== info.sha256) throw invalid();
 }
 
-module.exports = { fs, readJson, atomic, inspect, verify, invalid };
+module.exports = { fs, readJson, locked, insist, atomic, inspect, verify, invalid };

@@ -29,7 +29,7 @@ For rotation, add the new public key alongside the old one at least one release 
 
 ## Sign Windows executables
 
-Authenticode is optional and separate from update signing. Add repository secrets `CSC_LINK` (base64 PFX) and `CSC_KEY_PASSWORD` (its password) so the Windows build job can use them. Match the publisher name in the Windows build settings to the certificate. Without both secrets, the build skips Authenticode.
+Authenticode is optional and separate from update signing. Add the secrets `CSC_LINK` (base64 PFX) and `CSC_KEY_PASSWORD` (its password) to the `release` environment. Match the publisher name in the Windows build settings to the certificate. Without them the build skips Authenticode; with only one it stops.
 
 ## Recover a release
 

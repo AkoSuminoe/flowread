@@ -58,10 +58,10 @@ function highest(list, current) {
 function createFeed({ config, fetch = (...args) => require('electron').net.fetch(...args), identity = trust } = {}) {
   const { releases, api } = urls(config);
   async function check(channel, current, signal) {
-    let tag;
+    let tag, listed = true;
     if (channel === 'beta') {
       try { tag = highest(JSON.parse(await read(fetch, api + '?per_page=30', signal)), current); }
-      catch { signal?.throwIfAborted(); }
+      catch { signal?.throwIfAborted(); listed = false; }
     }
     const location = tag ? '/download/v' + tag : '/latest/download';
     const envelope = await read(fetch, releases + location + '/update.json', signal);
@@ -72,7 +72,10 @@ function createFeed({ config, fetch = (...args) => require('electron').net.fetch
       throw err;
     }
     if (tag ? manifest.version !== tag : manifest.channel !== 'stable') return null;
-    if (compareVersions(manifest.version, current) <= 0) return null;
+    if (compareVersions(manifest.version, current) <= 0) {
+      if (!listed) throw offline(); // A newer beta may exist.
+      return null;
+    }
     return { manifest, envelope, base: releases + '/download/v' + manifest.version + '/' };
   }
   return { check, releases };

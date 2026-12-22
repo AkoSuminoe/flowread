@@ -295,7 +295,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 16px 16px 24px;
+  padding: 16px 16px 64px; /* the last rows scroll clear of the message area */
 }
 
 #pane-appearance {
@@ -1026,7 +1026,7 @@
 /* Narrow layout: stack labels over controls below 440px, zero horizontal overflow */
 @media (max-width: 439px) {
   .pane {
-    padding: 12px 12px 20px;
+    padding: 12px 12px 60px;
   }
 
   #pane-appearance {

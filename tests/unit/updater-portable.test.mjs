@@ -70,3 +70,13 @@ test('corrupt portable never becomes executable and running file cannot be chose
   assert.equal(fs.existsSync(job.part), false);
   await assert.rejects(job.download({ exe: job.file }), /in use/);
 });
+
+test('an unfinished copy from elsewhere is replaced, a silent server ends the download', async t => {
+  let answer = true;
+  const job = await setup(t, (_req, res) => { if (answer) res.end(bytes); else res.write(bytes.subarray(0, 3)); });
+  answer = false;
+  await assert.rejects(job.download({ stall: 200 }), { code: 'offline' });
+  answer = true;
+  fs.writeFileSync(job.file, 'half');
+  await job.download();
+});

@@ -36,18 +36,24 @@ function run(file, args, timeout = 15000) {
   });
 }
 
-function registry(guid, dir, execute = run) {
+// reg.exe prints in the console code page, which breaks folder names such as C:\Users\José.
+let getValue;
+function readValue(key, name) {
+  getValue ||= require('koffi').load('advapi32.dll')
+    .func('int32_t __stdcall RegGetValueW(intptr_t, str16, str16, uint32_t, void *, void *, _Inout_ uint32_t *)');
+  const data = Buffer.alloc(65536), size = [data.length];
+  const error = getValue(-0x7fffffff, key, name, 2, null, data, size); // HKEY_CURRENT_USER, RRF_RT_REG_SZ
+  return error ? null : data.toString('utf16le', 0, size[0]).replace(/\0+$/, '');
+}
+
+function registry(guid, dir, execute = run, readLocation = readValue) {
   const keys = ['HKCU\\Software\\' + guid, 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\' + guid];
   const reg = (...args) => execute(system('reg.exe'), args);
   const backup = i => path.join(dir, 'key' + i + '.reg');
   return {
     async matches(folder) {
-      if (!guid) return false;
-      try {
-        const output = await reg('query', keys[0], '/v', 'InstallLocation');
-        const location = output.match(/REG_SZ\s+([^\r\n]+)/i)?.[1].trim();
-        return !!location && path.relative(location, folder) === '';
-      } catch { return false; }
+      const location = guid && readLocation('Software\\' + guid, 'InstallLocation');
+      return !!location && path.relative(location, folder) === '';
     },
     arm: exe => reg('add', runOnce, '/v', value, '/t', 'REG_SZ', '/d', '"' + exe + '" --recover', '/f'),
     disarm: () => reg('delete', runOnce, '/v', value, '/f').catch(() => {}),
@@ -60,23 +66,24 @@ function registry(guid, dir, execute = run) {
   };
 }
 
-async function waitForExit({ pid, folder, installer }, execute = run) {
+// By path, not process id: Windows gives the id of a closed app to another one.
+async function waitForExit({ folder, installer }, execute = run) {
   const end = Date.now() + 60000;
   const command = [
     '$ErrorActionPreference="Stop"',
     '[Console]::OutputEncoding=[Text.Encoding]::UTF8',
-    'Get-Process | Select-Object Id,Path | ConvertTo-Json -Compress',
+    'Get-Process | Select-Object Path | ConvertTo-Json -Compress',
   ].join(';');
   while (Date.now() < end) {
     const output = await execute(system('WindowsPowerShell\\v1.0\\powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', command], Math.max(1, end - Date.now()));
     const running = JSON.parse(output.replace(/^\uFEFF/, '')).some(p =>
-      p.Id === pid || (p.Path && (p.Path.toLowerCase().startsWith(folder.toLowerCase() + path.sep)
-        || p.Path.toLowerCase() === installer.toLowerCase())));
+      p.Path && (p.Path.toLowerCase().startsWith(folder.toLowerCase() + path.sep)
+        || p.Path.toLowerCase() === installer.toLowerCase()));
     if (!running) return true;
     await sleep(500);
   }
   return false;
 }
 
-module.exports = { registry, launch, run, waitForExit };
+module.exports = { registry, readValue, launch, run, waitForExit };

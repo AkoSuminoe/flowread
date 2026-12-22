@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { APP, GROUPS, buildApp, release, testKey } from './build.mjs';
 import { serve } from './server.mjs';
+import { readValue } from '../../main/updater/windows.js';
 
 const root = path.resolve(process.env.UPDATE_WORK || mkdtempSync(path.join(os.tmpdir(), 'flowread-update-')));
 const group = process.argv[2];
@@ -43,9 +44,7 @@ async function until(fn, what, ms = 60000, every = 200) {
     await sleep(every);
   }
 }
-const reg = (key, name) => {
-  try { return /REG_\w+\s+(.*)/.exec(execFileSync('reg', ['query', key, '/v', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))?.[1].trim(); } catch { return undefined; }
-};
+const reg = (key, name) => readValue(key.replace('HKCU\\', ''), name) ?? undefined;
 const installDir = () => reg(`HKCU\\Software\\${APP.guid}`, 'InstallLocation');
 const exe = () => path.join(installDir(), `${APP.product}.exe`);
 const installed = () => reg(UNINSTALL, 'DisplayVersion');
@@ -110,11 +109,14 @@ const server = await serve();
 const offer = (...list) => { server.state.releases = list; server.state.log.length = 0; };
 
 const install = (version) => ['clean silent install: per user, shortcuts, uninstall entry', async () => {
-  execFileSync(builds[version].setup, ['/S']);
+  // Letters outside the console code page, as in many Windows user names. NSIS wants /D last and without quotes.
+  const target = path.join(LOCALAPPDATA, 'Programs', `${APP.product} José Ğış`);
+  execFileSync(builds[version].setup, ['/S', `/D=${target}`], { windowsVerbatimArguments: true });
+  assert.equal(installDir(), target);
   assert.equal(installed(), version);
   assert.ok(installDir().toLowerCase().startsWith(LOCALAPPDATA.toLowerCase()), installDir());
   assert.ok(existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)), 'Start menu entry');
-  assert.equal(reg(`HKLM\\Software\\${APP.guid}`, 'InstallLocation'), undefined);
+  assert.throws(() => execFileSync('reg', ['query', `HKLM\\Software\\${APP.guid}`], { stdio: 'ignore' }), 'nothing for all users');
 }];
 const firstLaunch = (version) => ['first launch works, settings and script are saved', async () => {
   offer(release(builds[version], pem));

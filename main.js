@@ -13,7 +13,7 @@ if (process.argv.includes('--recover')) {
 
 async function start() {
   const updates = require('./main/updater/integration').integration(app);
-  if (await updates.resume() || !app.requestSingleInstanceLock()) return app.quit();
+  if (!app.requestSingleInstanceLock() || await updates.resume()) return app.quit();
 
   const folders = [__dirname];
   if (app.isPackaged) folders.push(process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(app.getPath('exe')));

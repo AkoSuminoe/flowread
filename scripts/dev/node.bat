@@ -5,7 +5,7 @@ set "AUTO="
 for %%A in (%*) do if /i "%%~A"=="--yes" set "AUTO=1"
 call :findNode
 if defined NODE goto ready
-echo FlowRead needs Node.js 22.12 or newer.
+echo FlowRead needs Node.js 22.18 or newer.
 if defined AUTO goto install
 choice /m "Install Node.js LTS with winget"
 if errorlevel 2 exit /b 1
@@ -28,7 +28,7 @@ exit /b 0
 :tryNode
 if defined NODE exit /b 0
 if not exist "%~1" exit /b 0
-"%~1" -e "const [a,b]=process.versions.node.split('.').map(Number); process.exit(a>22 || a===22 && b>=12 ? 0 : 1)" >nul 2>&1
+"%~1" -e "const [a,b]=process.versions.node.split('.').map(Number); process.exit(a>22 || a===22 && b>=18 ? 0 : 1)" >nul 2>&1
 if not errorlevel 1 set "NODE=%~1"
 exit /b 0
 

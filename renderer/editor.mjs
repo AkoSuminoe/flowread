@@ -105,12 +105,38 @@ export function leaveEdit() {
   return true;
 }
 
-export function loadScript(text, name) {
+// Unsaved text survives quitting, also when an update is installed on the way out.
+addEventListener('pagehide', () => store.set('draft', hasUnsavedText() ? $('scriptInput').value : ''));
+export function restoreDraft() {
+  const draft = store.get('draft', '');
+  if (!draft || draft === state.script) return;
+  enterEdit();
+  $('scriptInput').value = draft;
+  updateEditorMeta();
+  emit('editor');
+  status('Your unsaved changes are back. Save or cancel them.', { info: true, ms: 5000 });
+}
+
+// While editing, a new text replaces only the draft, so Cancel and Ctrl+Z still work.
+export function bringIn(text, name) {
+  if (!state.editing) { loadScript(text, name); return; }
+  enterEdit(); // Settings may cover the editor
+  const ta = $('scriptInput');
+  ta.focus();
+  ta.select();
+  document.execCommand('insertText', false, text); // the only way that keeps the undo history
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
+  updateEditorMeta();
+  emit('editor');
+  status(`${name} is in the editor. Save to use it, or Ctrl+Z to undo.`, { info: true, ms: 4000 });
+}
+
+function loadScript(text, name) {
   if (!saveScript(text)) return;
   state.script = text;
   const ta = $('scriptInput');
   if (ta) ta.value = text;
-  if (state.editing) state.editing = false;
   state.panel = null;
   renderChrome();
   restoreWindow();
@@ -128,23 +154,13 @@ $('scriptInput').addEventListener('input', () => {
 });
 $('btnEditorSave').onclick = () => leaveEdit();
 $('btnEditorCancel').onclick = () => cancelEdit();
-// In the editor a file replaces the draft text only, so Cancel and Ctrl+Z still work.
 export async function openScriptFile() {
   const r = await api.script.openFile();
   if (!r.ok) {
     if (!r.canceled) status('Could not read file: ' + (r.error || 'unknown error'), { ms: 5000 });
     return;
   }
-  if (!state.editing) { loadScript(r.text, r.name); return; }
-  const ta = $('scriptInput');
-  ta.focus();
-  ta.select();
-  document.execCommand('insertText', false, r.text); // the only way that keeps the undo history
-  ta.setSelectionRange(0, 0);
-  ta.scrollTop = 0;
-  updateEditorMeta();
-  emit('editor');
-  status(`${r.name} is in the editor. Save to use it, or Ctrl+Z to undo.`, { info: true, ms: 4000 });
+  bringIn(r.text, r.name);
 }
 $('btnEditorOpen').onclick = openScriptFile;
 

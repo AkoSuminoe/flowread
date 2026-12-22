@@ -186,10 +186,11 @@ function renderUpdateDot(st) {
   const notify = !(st && st.prefs && st.prefs.notify === false);
   const ready = supported && notify && st.state === 'ready';
   const avail = supported && notify && (st.state === 'available' || st.state === 'downloading' || st.state === 'verifying');
-  const showDot = ready || avail;
-
-  const tip = ready ? 'Settings, update ready' : (avail ? 'Settings, update available' : 'Settings');
-  const aria = ready ? 'Settings, update ready' : (avail ? 'Settings, update available' : 'Open settings');
+  const failed = supported && notify && !!st.result && !st.result.ok;
+  const showDot = ready || avail || failed;
+  const news = ready ? 'update ready' : avail ? 'update available' : 'last update failed';
+  const tip = showDot ? `Settings, ${news}` : 'Settings';
+  const aria = showDot ? tip : 'Open settings';
 
   for (const id of ['gear', 'btnSettingsAssist']) {
     const btn = $(id);
@@ -199,7 +200,10 @@ function renderUpdateDot(st) {
     btn.setAttribute('aria-label', aria);
   }
   const tab = $('tab-updates');
-  if (tab) tab.classList.toggle('has-update', showDot);
+  if (tab) {
+    tab.classList.toggle('has-update', showDot);
+    if (showDot) tab.setAttribute('aria-label', `Updates, ${news}`); else tab.removeAttribute('aria-label');
+  }
 }
 
 // ---------- Action buttons & status rendering ----------
@@ -215,6 +219,7 @@ const ACTION_IDS = [
 
 function setActions(specs) {
   const map = new Map(specs.map((s) => [s.id, s]));
+  const focused = document.activeElement;
   for (const id of ACTION_IDS) {
     const btn = $(id);
     if (!btn) continue;
@@ -228,6 +233,11 @@ function setActions(specs) {
       btn.disabled = !!spec.disabled;
       btn.classList.toggle('primary', !!spec.primary);
     }
+  }
+  // Keep the keyboard here when the pressed button goes away.
+  if (ACTION_IDS.includes(focused?.id) && (focused.hidden || focused.disabled)) {
+    const next = specs.find((s) => !s.disabled);
+    (next ? $(next.id) : $('updStatusText'))?.focus();
   }
 }
 
@@ -299,9 +309,10 @@ function renderStatusBlock(st) {
     const msg = latest
       ? (sizeText ? `FlowRead ${latest} is available (${sizeText}).` : `FlowRead ${latest} is available.`)
       : 'An update is available.';
-    renderStatusRow('download', 'neutral', msg);
+    const manual = st.portable ? st.dataFallback : st.canInstall === false;
+    renderStatusRow('download', 'neutral', manual ? `${msg} This copy cannot update itself.` : msg);
     setProgressBar(false);
-    setActions([{ id: 'btnUpdDownload', primary: true }]);
+    setActions([{ id: manual ? 'btnUpdManual' : 'btnUpdDownload', primary: true }]);
     return;
   }
 
@@ -329,17 +340,12 @@ function renderStatusBlock(st) {
         : 'Update downloaded. Close FlowRead and open the new file.';
       renderStatusRow('checkCircle', 'ready', msg);
       setActions([{ id: 'btnUpdReveal', primary: true }]);
-    } else if (st.canInstall === false) {
-      const msg = latest
-        ? `FlowRead ${latest} is ready. Download it manually to update this installation.`
-        : 'Update is ready. Download it manually to update this installation.';
-      renderStatusRow('checkCircle', 'ready', msg);
-      setActions([{ id: 'btnUpdManual', primary: true }]);
     } else {
       const unsaved = hasUnsavedText();
       const base = latest ? `FlowRead ${latest} is ready to install.` : 'Update is ready to install.';
       const msg = unsaved ? `${base} Save or discard your script changes before restarting.` : base;
-      renderStatusRow('checkCircle', 'ready', msg);
+      if (st.error) renderStatusRow('alert', 'error', st.error.message);
+      else renderStatusRow('checkCircle', 'ready', msg);
       setActions([{ id: 'btnUpdInstall', primary: true, disabled: unsaved }]);
     }
     return;
@@ -353,7 +359,8 @@ function renderStatusBlock(st) {
   }
 
   if (s === 'failed') {
-    const rawErr = (st.error && st.error.message) ? String(st.error.message).trim() : 'Could not complete the update.';
+    const reason = (result && !result.ok && result.message) || (st.error && st.error.message);
+    const rawErr = reason ? String(reason).trim() : 'Could not complete the update.';
     const errSentence = /[.!?]$/.test(rawErr) ? rawErr : `${rawErr}.`;
     const stillWorks = ver ? `FlowRead ${ver} still works.` : 'This version of FlowRead still works.';
     renderStatusRow('alert', 'error', `${errSentence} ${stillWorks}`);
@@ -366,7 +373,8 @@ function renderStatusBlock(st) {
   }
 
   if (s === 'offline') {
-    renderStatusRow('offline', 'warn', 'You are offline. Connect to the internet to check for updates.');
+    renderStatusRow('offline', 'warn', navigator.onLine && st.error?.message
+      ? st.error.message : 'You are offline. Connect to the internet to check for updates.');
     setProgressBar(false);
     setActions([{ id: 'btnUpdRetry', primary: true }]);
     return;
@@ -386,32 +394,29 @@ function renderStatusBlock(st) {
 }
 
 // ---------- Preferences ----------
-function setSwitch(btnId, outId, checked, disabled) {
+function setSwitch(btnId, outId, checked) {
   const btn = $(btnId);
   const out = $(outId);
-  if (btn) {
-    btn.setAttribute('aria-checked', checked ? 'true' : 'false');
-    btn.disabled = !!disabled;
-  }
+  if (btn) btn.setAttribute('aria-checked', checked ? 'true' : 'false');
   if (out) out.textContent = checked ? 'On' : 'Off';
 }
 
 function renderPrefs(st) {
   const prefs = { ...DEFAULT_PREFS, ...(st.prefs || {}) };
   const portable = !!st.portable;
-  const depDisabled = !prefs.check;
 
-  setSwitch('setUpdCheck', 'outUpdCheck', !!prefs.check, false);
-  setSwitch('setUpdDownload', 'outUpdDownload', !!prefs.download, depDisabled);
-  setSwitch('setUpdInstallOnQuit', 'outUpdInstallOnQuit', !!prefs.installOnQuit, depDisabled);
-  setSwitch('setUpdNotify', 'outUpdNotify', !!prefs.notify, depDisabled);
+  setSwitch('setUpdCheck', 'outUpdCheck', !!prefs.check);
+  setSwitch('setUpdDownload', 'outUpdDownload', !!prefs.download);
+  setSwitch('setUpdInstallOnQuit', 'outUpdInstallOnQuit', !!prefs.installOnQuit);
+  setSwitch('setUpdNotify', 'outUpdNotify', !!prefs.notify);
 
   const dlField = $('fieldUpdDownload');
   const iqField = $('fieldUpdInstallOnQuit');
   const portNote = $('updPortableNote');
-  if (dlField) dlField.hidden = portable;
-  if (iqField) iqField.hidden = portable;
-  if (portNote) portNote.hidden = !portable;
+  const automatic = !portable && st.canInstall !== false;
+  if (dlField) dlField.hidden = !automatic;
+  if (iqField) iqField.hidden = !automatic;
+  if (portNote) portNote.hidden = !portable || !!st.dataFallback;
 
   if (selChannel) {
     selChannel.setValue(prefs.channel === 'beta' ? 'beta' : 'stable');
@@ -446,7 +451,7 @@ function renderNotes(st) {
   const hasReleaseNotes = Boolean(
     st && st.supported !== false
     && st.notes && String(st.notes).trim()
-    && ['available', 'downloading', 'verifying', 'ready', 'installing', 'failed'].includes(st.state)
+    && ['available', 'downloading', 'verifying', 'ready', 'installing', 'failed', 'offline'].includes(st.state)
   );
   const verEl = $('updNotesVer');
   if (hasReleaseNotes) {

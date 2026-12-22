@@ -44,6 +44,20 @@ suite([
     assert.equal(await t.page.evaluate(() => document.getElementById('editor').classList.contains('active')), true, 'the editor is back after settings');
     assert.equal(await t.page.inputValue('#scriptInput'), draft, 'settings do not discard the draft');
   }],
+  ['a draft survives the sample script, a reload and quitting', { script: SCRIPT }, async (t) => {
+    const text = () => t.page.inputValue('#scriptInput');
+    await t.command('toggle-edit'); await sleep(200);
+    await t.page.fill('#scriptInput', 'My unsaved draft.');
+    await t.command('settings'); await sleep(200);
+    await t.page.click('#tab-script'); await t.page.click('#btnBuiltin'); await sleep(300);
+    assert.notEqual(await text(), 'My unsaved draft.');
+    await t.page.keyboard.press('Control+Z'); await sleep(100);
+    assert.equal(await text(), 'My unsaved draft.', 'undo brings the draft back');
+    await t.page.reload(); await t.page.waitForSelector('#editor.active');
+    assert.equal(await text(), 'My unsaved draft.');
+    await t.page.click('#btnEditorCancel'); await t.page.reload(); await sleep(500);
+    assert.equal(await t.page.isVisible('#editor.active'), false, 'a cancelled draft is gone');
+  }],
   ['the capture switch says On only when Windows confirms it', { script: SCRIPT }, async (t) => {
     await t.command('settings'); await sleep(400);
     const ui = () => t.page.evaluate(() => [document.getElementById('outCapture').textContent, document.getElementById('captureWarn').hidden]);

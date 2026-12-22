@@ -80,7 +80,7 @@ async function changelog(text, version) {
   } catch (error) {
     if (error.code !== 'EMPTY_NOTES' || options.yes) throw error;
   }
-  const last = git('tag', '--merged', 'HEAD', '--list', 'v*', '--sort=-version:refname').split(/\r?\n/)[0];
+  const last = git('-c', 'versionsort.suffix=-', 'tag', '--merged', 'HEAD', '--list', 'v*', '--sort=-version:refname').split(/\r?\n/)[0];
   const draft = git('log', '--no-merges', '--format=- %s', last ? last + '..HEAD' : 'HEAD');
   console.log('Draft from commit subjects:\n' + draft);
   if (!/^y(es)?$/i.test(await ask('Use these notes? [y/N] '))) throw new Error('Add release notes under Unreleased.');
@@ -132,7 +132,7 @@ async function release() {
       console.log('Cancelled.');
       return;
     }
-    for (const script of ['lint', 'test', 'test:e2e']) {
+    for (const script of ['lint', 'test', 'test:sim', 'test:e2e']) {
       command(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm.cmd', 'run', script], true);
     }
     if (git('rev-parse', 'HEAD') !== head || remote('refs/heads/main') !== head) throw new Error('Main changed during testing.');

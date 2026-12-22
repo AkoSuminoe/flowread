@@ -14,7 +14,7 @@ function chooseData(app, portableExe, override) {
     fs.mkdirSync(dir, { recursive: true });
     const probe = path.join(dir, randomUUID());
     fs.writeFileSync(probe, 'test', { flag: 'wx' });
-    fs.unlinkSync(probe);
+    try { fs.unlinkSync(probe); } catch { /* Held by a virus scanner; the folder is writable. */ }
     return { dir, dataFallback: false };
   } catch { return { dir: fallback, dataFallback: true }; }
 }
@@ -56,6 +56,7 @@ function integration(app) {
             setImmediate(() => app.quit());
           }
         } catch (err) {
+          reopen = false;
           if (options.restart) ctx.win?.showInactive();
           throw err;
         }
