@@ -9,6 +9,7 @@ const bounds = (t) => t.win((w) => w.getBounds());
 
 suite([
   ['returning from assist to timed reading stops listening', { script: SCRIPT, storage: { pacing: 'timed' } }, async (t) => {
+    await t.until(() => !t.listening(), 'the connection from before the reload to close', 5000);
     await sleep(300);
     assert.equal(t.listening(), false, 'timed mode does not listen');
     await t.command('toggle-mode');
