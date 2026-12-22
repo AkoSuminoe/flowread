@@ -144,4 +144,22 @@ ipcMain.on('stt:chunk', (_e, chunk) => {
 
 ipcMain.on('claude:ask', (_e, lines) => ask(lines));
 
+// ---------- scaffold for the new preload API ----------
+
+const captureStatus = () => ({ supported: true, enabled: true, state: 'unverified', affinity: null, message: '' });
+const keysStatus = () => ({
+  deepgram: process.env.DEEPGRAM_API_KEY ? 'env' : 'none',
+  anthropic: process.env.ANTHROPIC_API_KEY ? 'env' : 'none',
+  encryptionAvailable: true,
+});
+ipcMain.handle('capture:get', captureStatus);
+ipcMain.handle('capture:set', captureStatus);
+ipcMain.handle('keys:status', keysStatus);
+ipcMain.handle('keys:set', () => ({ ...keysStatus(), ok: true }));
+ipcMain.handle('window:expand', () => null);
+ipcMain.handle('window:restore', () => null);
+ipcMain.on('ghost:set', (_e, on) => setGhost(on));
+ipcMain.on('ghost:hover', () => {});
+ipcMain.on('claude:cancel', () => {});
+
 module.exports = { stopStt };

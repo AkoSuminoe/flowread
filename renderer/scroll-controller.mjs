@@ -31,3 +31,7 @@ function updateMarker() {
   m.style.height = (el.offsetHeight + 6) + 'px';
 }
 window.addEventListener('resize', () => scheduleScroll(true));
+
+export function readingRatio() { return { top: 0.12, upper: 0.26, center: 0.5 }[state.focusPos] || 0.26; }
+export function manualScroll(delta) { $('follow').scrollBy({ top: delta, behavior: 'smooth' }); }
+export function isManual() { return false; }

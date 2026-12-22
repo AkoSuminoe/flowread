@@ -1,7 +1,8 @@
 import { $, store, state, doc } from './state.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import { hash } from './script-parser.mjs';
-import { renderScript, jumpTo } from './reader-view.mjs';
+import { renderScript } from './reader-view.mjs';
+import { jumpTo } from './follow.mjs';
 import { scheduleScroll } from './scroll-controller.mjs';
 import { leaveEdit } from './editor.mjs';
 

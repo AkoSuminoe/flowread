@@ -3,6 +3,9 @@ require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 
 const { app } = require('electron');
 
+// The folder name predates the FlowRead name; changing it would lose saved scripts.
+app.setPath('userData', process.env.FLOWREAD_USER_DATA || path.join(app.getPath('appData'), 'presenter-notes-overlay'));
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }

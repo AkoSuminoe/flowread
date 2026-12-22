@@ -1,97 +1,72 @@
-import { api, $, store, state, doc } from './state.mjs';
+import { api, $, store, state, doc, on, emit } from './state.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import { applyView, renderProfile, switchProfile, placeUnderCamera } from './profiles.mjs';
 import { hash } from './script-parser.mjs';
-import { renderScript, setPointer, jumpTo } from './reader-view.mjs';
+import { renderScript } from './reader-view.mjs';
 import { computeSlides, gotoSlide, slideStep, onScriptChanged, enterMarking, leaveMarking } from './slides.mjs';
-import { resetTracker } from './tracker.mjs';
+import * as follow from './follow.mjs';
 import { scheduleScroll } from './scroll-controller.mjs';
 import { enterEdit, leaveEdit } from './editor.mjs';
 import { ask, clearAssist, scrollActive } from './assistant.mjs';
 import { startAudio } from './audio-session.mjs';
 import { openSettings, closeSettings, refreshMics } from './settings.mjs';
 import { ACTION_LABELS, bindInfo, refreshBindings } from './shortcuts.mjs';
+import { initControls, showJumpDigits, setWindowState } from './controls.mjs';
 
-api.onCommand((name, arg) => {
-  switch (name) {
-    case 'state':
-      $('ghostBadge').classList.toggle('on', !!arg.ghost);
-      $('setOpacity').value = Math.round(arg.opacity * 100);
-      $('outOpacity').textContent = Math.round(arg.opacity * 100) + '%';
-      break;
-    case 'toggle-mode':
-      state.mode = state.mode === 'follow' ? 'assist' : 'follow';
-      store.set('mode', state.mode);
-      doc.consumed = 0;
-      renderChrome();
-      if (state.mode === 'follow') scheduleScroll(true);
-      else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
-      break;
-    case 'toggle-edit':
-      state.editing ? leaveEdit() : enterEdit();
-      break;
-    case 'settings':
-      state.panel === 'settings' ? closeSettings() : openSettings();
-      break;
-    case 'mark-mode':
-      state.marking ? leaveMarking() : (state.panel = null, enterMarking());
-      break;
-    case 'slide':
-      slideStep(arg);
-      break;
-    case 'goto-slide':
-      gotoSlide(arg);
-      break;
-    case 'jump-digits': {
-      const b = $('jumpBadge');
-      b.classList.toggle('on', arg !== null);
-      b.textContent = arg === null ? '' : `Slayt: ${arg || '_'}`;
-      break;
-    }
-    case 'reset':
-      jumpTo(0);
-      break;
-    case 'nudge':
-      doc.consumed = 0;
-      resetTracker();
-      setPointer(doc.pointer + arg);
-      break;
-    case 'font':
-      state.fontSize = Math.max(12, Math.min(64, state.fontSize + arg));
-      applyView();
-      if (state.panel === 'settings') { $('setFont').value = state.fontSize; $('outFont').textContent = state.fontSize; }
-      break;
-    case 'ask':
-      ask();
-      break;
-    case 'toggle-source':
-      state.source = state.source === 'mic' ? 'system' : 'mic';
-      store.set('source', state.source);
-      renderChrome();
-      startAudio();
-      if (state.panel === 'settings') refreshMics();
-      break;
-    case 'clear':
-      clearAssist();
-      break;
-    case 'under-camera':
-      placeUnderCamera();
-      break;
-    case 'profile-toggle':
-      switchProfile(state.profile === 'stand' ? 'sit' : 'stand');
-      break;
-    case 'scroll':
-      scrollActive(arg);
-      break;
-  }
-});
+// Commands from global shortcuts (main process).
+const COMMANDS = {
+  state: setWindowState,
+  'toggle-mode'() {
+    state.mode = state.mode === 'follow' ? 'assist' : 'follow';
+    store.set('mode', state.mode);
+    renderChrome();
+    if (state.mode === 'follow') scheduleScroll(true);
+    else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
+  },
+  'toggle-edit': () => (state.editing ? leaveEdit() : enterEdit()),
+  settings: () => (state.panel === 'settings' ? closeSettings() : openSettings()),
+  'mark-mode'() {
+    if (state.marking) { leaveMarking(); return; }
+    if (state.panel) closeSettings();
+    enterMarking();
+  },
+  slide: slideStep,
+  'goto-slide': gotoSlide,
+  'jump-digits': showJumpDigits,
+  reset: () => follow.restart(),
+  nudge: (n) => follow.nudge(n),
+  'play-pause': () => follow.togglePlay(),
+  countdown: () => follow.startCountdown(),
+  'prev-sentence': () => follow.prevSentence(),
+  'next-sentence': () => follow.nextSentence(),
+  'undo-jump': () => follow.undoJump(),
+  'toggle-pacing': () => follow.setPacing(follow.getPlayback().pacing === 'voice' ? 'timed' : 'voice'),
+  speed: (d) => { follow.setWpm(state.wpm + d); status(`${state.wpm} words per minute`, { info: true, ms: 1200 }); },
+  font(d) {
+    state.fontSize = Math.max(12, Math.min(64, state.fontSize + d));
+    applyView();
+  },
+  ask,
+  'toggle-source'() {
+    state.source = state.source === 'mic' ? 'system' : 'mic';
+    store.set('source', state.source);
+    renderChrome();
+    startAudio();
+    if (state.panel === 'settings') refreshMics();
+  },
+  clear: clearAssist,
+  'under-camera': placeUnderCamera,
+  'profile-toggle': () => switchProfile(state.profile === 'stand' ? 'sit' : 'stand'),
+  scroll: scrollActive,
+};
 
-(async () => {
+async function boot() {
+  api.onCommand((name, arg) => COMMANDS[name]?.(arg));
+  api.capture.onStatus((s) => emit('capture', s));
   const cfg = await api.getConfig();
-  $('ghostBadge').classList.toggle('on', !!cfg.ghost);
-  $('setOpacity').value = Math.round(cfg.opacity * 100);
-  $('outOpacity').textContent = Math.round(cfg.opacity * 100) + '%';
-
+  initControls(cfg);
+  setWindowState({ ghost: cfg.ghost, opacity: cfg.opacity });
+  if (cfg.capture) emit('capture', cfg.capture);
   applyView();
   renderProfile();
   renderChrome();
@@ -101,15 +76,16 @@ api.onCommand((name, arg) => {
     if (r.ok) { state.script = r.text; store.set('script', r.text); }
   }
   renderScript();
+  follow.scriptLoaded({ restore: true });
   if (!doc.slideInfo || doc.slideInfo.hash !== hash(state.script)) onScriptChanged(true);
   else computeSlides();
 
   await refreshBindings();
-  const warnings = [];
   const fails = bindInfo.failures.filter((id) => bindInfo.values[id]);
-  if (fails.length) warnings.push(`Başka uygulamada kullanılan kısayollar: ${fails.map((id) => ACTION_LABELS[id] || id).join(', ')}`);
-  if (warnings.length) status(warnings.join(' · '), { ms: 9000 });
+  if (fails.length) status(`Shortcuts used by another app: ${fails.map((id) => ACTION_LABELS[id] || id).join(', ')}`, { ms: 9000 });
 
   if (!state.script.trim()) enterEdit();
   startAudio();
-})();
+}
+
+boot();

@@ -1,6 +1,6 @@
 import { doc } from './state.mjs';
 import { norm } from './script-parser.mjs';
-import { setPointer } from './reader-view.mjs';
+import { setPointer } from './follow.mjs';
 
 // Levenshtein distance with early exit once every cell in a row exceeds max.
 function lev(a, b, max) {

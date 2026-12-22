@@ -5,7 +5,10 @@
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test \"tests/unit/**/*.test.mjs\"",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "dist": "electron-builder --win"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",

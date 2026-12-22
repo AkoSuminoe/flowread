@@ -1,19 +1,49 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Every on*() returns an unsubscribe function.
+const event = (channel) => (cb) => {
+  const fn = (_e, ev) => cb(ev);
+  ipcRenderer.on(channel, fn);
+  return () => ipcRenderer.removeListener(channel, fn);
+};
+
 contextBridge.exposeInMainWorld('overlay', {
   getConfig: () => ipcRenderer.invoke('config:get'),
-  onCommand: (cb) => ipcRenderer.on('command', (_e, name, arg) => cb(name, arg)),
+  onCommand: (cb) => {
+    const fn = (_e, name, arg) => cb(name, arg);
+    ipcRenderer.on('command', fn);
+    return () => ipcRenderer.removeListener('command', fn);
+  },
   setEditing: (on) => ipcRenderer.send('ui:editing', !!on),
 
   displays: {
     list: () => ipcRenderer.invoke('displays:list'),
     moveTo: (id) => ipcRenderer.invoke('window:moveToDisplay', id),
   },
+  // Background opacity (0.2–1). Text opacity is renderer-only.
   setOpacity: (v) => ipcRenderer.send('window:setOpacity', v),
   win: {
     underCamera: (width, height) => ipcRenderer.invoke('window:underCamera', width, height),
     getBounds: () => ipcRenderer.invoke('window:getBounds'),
     setBounds: (b) => ipcRenderer.invoke('window:setBounds', b),
+    // Temporarily grow to at least w×h (settings/editor); restore() returns to the previous bounds.
+    expand: (w, h) => ipcRenderer.invoke('window:expand', w, h),
+    restore: () => ipcRenderer.invoke('window:restore'),
+  },
+  ghost: {
+    set: (on) => ipcRenderer.send('ghost:set', !!on),
+    // While the pointer is over the exit button in click-through mode, accept clicks again.
+    hover: (over) => ipcRenderer.send('ghost:hover', !!over),
+  },
+  capture: {
+    get: () => ipcRenderer.invoke('capture:get'),
+    set: (on) => ipcRenderer.invoke('capture:set', !!on),
+    onStatus: event('capture:status'),
+  },
+  keys: {
+    // Never returns key values, only where each one comes from.
+    status: () => ipcRenderer.invoke('keys:status'),
+    set: (name, value) => ipcRenderer.invoke('keys:set', name, value),
   },
 
   script: {
@@ -33,11 +63,12 @@ contextBridge.exposeInMainWorld('overlay', {
     start: (opts) => ipcRenderer.invoke('stt:start', opts || {}),
     stop: () => ipcRenderer.invoke('stt:stop'),
     send: (u8) => ipcRenderer.send('stt:chunk', u8),
-    onEvent: (cb) => ipcRenderer.on('stt:event', (_e, ev) => cb(ev)),
+    onEvent: event('stt:event'),
   },
 
   claude: {
     ask: (lines) => ipcRenderer.send('claude:ask', lines),
-    onEvent: (cb) => ipcRenderer.on('claude:event', (_e, ev) => cb(ev)),
+    cancel: () => ipcRenderer.send('claude:cancel'),
+    onEvent: event('claude:event'),
   },
 });
