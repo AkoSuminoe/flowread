@@ -27,6 +27,7 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   let sock = null;
   wss.on('connection', (s) => { sock = s; });
 
+  const exe = executablePath || process.env.FR_EXE; // test a packaged build
   const childEnv = {
     ...process.env, FLOWREAD_USER_DATA: dir, FLOWREAD_NO_DOTENV: '1',
     STT_PROVIDER: 'whisper', STT_WS_URL: `ws://127.0.0.1:${wss.address().port}`,
@@ -34,8 +35,8 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
   const app = await _electron.launch({
-    executablePath: executablePath || require('electron'),
-    args: [...(executablePath ? [] : [ROOT]), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...args],
+    executablePath: exe || require('electron'),
+    args: [...(exe ? [] : [ROOT]), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...args],
     env: childEnv, timeout: 8000,
   });
   const page = await app.firstWindow();
