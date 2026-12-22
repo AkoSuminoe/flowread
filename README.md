@@ -7,6 +7,8 @@
 ![Vanilla ES modules](https://img.shields.io/badge/UI-vanilla_ES_modules-343946?style=flat)
 ![Tests: 42 unit, 40 end to end](https://img.shields.io/badge/tests-42_unit_%7C_40_end_to_end-4FA8A8?style=flat)
 
+**[Download for Windows](https://github.com/AkoSuminoe/flowread/releases/latest)** · installer or portable · free
+
 [![FlowRead from start to finish: paste a script, countdown, voice following, a stumble, a skipped line, timed pacing, settings, and hiding from the recording](docs/demo/flowread-demo.gif)](docs/demo/flowread-demo.mp4)
 
 *The real app in a real screen capture ([watch as video](docs/demo/flowread-demo.mp4)). The spoken words are scripted so the demo is repeatable. In step 8 the window is still on the screen; Windows leaves it out of the capture.*
@@ -65,6 +67,7 @@ flowchart LR
 - **[Capture protection](main/capture-protection.js)** calls the Windows API, reads the result back, and only then reports success. A test takes real captures with three Windows methods: the window is fully visible with hiding off and absent with it on.
 - **[Audio sessions](renderer/audio-session.mjs)** discard late audio and transcripts that belong to an earlier session, so stale results cannot move the text.
 - **[Text matching](renderer/text-normalize.mjs)** treats "30 percent", "30%" and "thirty percent" as the same words, while each one stays tied to what is shown on screen.
+- **[Updates](main/updater)** trust only signed releases, and a helper outside the app folder installs them, test-starts the new version and rolls back if it fails.
 - **[Key storage](main/keys.js)** encrypts API keys with the user's Windows account. The page can save a key but never read one back.
 
 No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript modules. A 10,000-word script renders in about 40 ms. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module contract.
@@ -83,24 +86,46 @@ No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript 
 
 ---
 
-## Install
+## Download
 
-Install Node.js 22.12 or newer, then:
+**[Download FlowRead for Windows](https://github.com/AkoSuminoe/flowread/releases/latest)** (64-bit, Windows 10 version 2004 or later recommended). Nothing else has to be installed.
+
+| | Setup | Portable |
+|---|---|---|
+| File | `FlowRead-Setup-<version>.exe` | `FlowRead-Portable-<version>.exe` |
+| Good for | Your own computer | A USB stick, or a computer you cannot install on |
+| Administrator rights | Not needed, installs for you only | Not needed |
+| Start menu, desktop shortcut, uninstaller | Yes | No |
+| Updates | Automatic | You choose when to download |
+| Scripts and settings | In your Windows profile | In `FlowRead Data`, next to the `.exe` |
+| Start time | Fast | Slower, it unpacks itself each time |
+
+**The first start.** FlowRead is not signed with a Windows certificate yet, so SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**. To check your download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
 
 ```
-git clone https://github.com/AkoSuminoe/flowread.git
-cd flowread
-npm install
-npm start
+certutil -hashfile FlowRead-Setup-2.1.0.exe SHA256
 ```
 
-Double-clicking `start.bat` installs what is missing and starts the app. `npm run dist` builds an installer and a portable `.exe` into `dist/`. They are not signed, so Windows SmartScreen shows a warning the first time.
+FlowRead opens with a sample script. Timed pacing works straight away and offline; voice pacing needs a speech recognition key or your own local server.
 
-FlowRead opens with a sample script. Timed pacing works straight away; voice pacing needs a speech recognition key or your own local server.
+## Updates
+
+**Installed version.** FlowRead looks for a new version shortly after it starts and every six hours, downloads it in the background and installs it when you close the app. It never restarts by itself and never shows anything over your script: a small dot on the settings button is the only sign. **Settings → Updates** has the release notes, *Restart and update*, the Stable or Beta choice, and a switch for each step.
+
+**Portable version.** Choose *Check for updates* and *Download* in **Settings → Updates**. The new file is saved next to the old one. Close FlowRead and open the new file; your scripts are already there.
+
+**By hand.** Download the newest Setup file and run it over the installed version. Scripts and settings stay.
+
+**What protects an update**
+- Every release is described by a file signed with an Ed25519 key. The app holds the public key and ignores anything that is not signed with the matching private key, is older than the running version, or belongs to another channel.
+- The download must match the signed size and SHA-256. It is checked again right before it runs.
+- The previous version is kept. If the installation fails, or the new version cannot start, FlowRead puts the old version, your settings and your scripts back and does not try that version again by itself.
 
 ## Speech recognition key
 
 Voice pacing uses [Deepgram](https://deepgram.com). Add your key in **Settings → Screen & audio → API keys**. It is encrypted with your Windows account and never shown again. The optional assistant, which shows a live transcript and suggests short answers to questions, needs an Anthropic key in the same place.
+
+The portable version encrypts keys for one Windows account, so on another computer you enter the key again.
 
 A `.env` file still works, in the project folder or next to the `.exe`. A key saved in Settings wins over `.env`. See `.env.example` for every option.
 
@@ -149,9 +174,39 @@ On by default. FlowRead asks Windows to exclude its window from capture, then re
 - A camera pointed at your screen, a hardware capture card, a mirrored display or a projector still shows the window.
 - The Windows *Open file* dialog is hidden too, but only a moment after it opens. To be safe, load scripts before you record.
 
-## Development notes
+## Troubleshooting
 
-The end-to-end tests run in throwaway profiles. The capture test needs `ffmpeg` on the path.
+| Problem | What to do |
+|---|---|
+| "Windows protected your PC" | **More info → Run anyway**, see [Download](#download) |
+| The window is not there | Press Ctrl+Shift+Alt+H. FlowRead has no taskbar button |
+| Clicks go through the window | Click-through is on: Ctrl+Shift+Alt+G |
+| The text does not follow | Check the key and the microphone in **Settings → Screen & audio** |
+| An update failed | The old version still works. **Settings → Updates → Retry**, or install by hand |
+| Something else about updates | The log is `%APPDATA%\presenter-notes-overlay\logs\updates.log`, or `FlowRead Data\logs` for the portable version. It holds no scripts or keys |
+| Start over | Close FlowRead and delete `%APPDATA%\presenter-notes-overlay`. This deletes your scripts too |
+
+## Development
+
+Install [Node.js](https://nodejs.org) 22.12 or newer, then:
+
+```
+git clone https://github.com/AkoSuminoe/flowread.git
+cd flowread
+npm ci
+npm start
+```
+
+| Task | Command |
+|---|---|
+| Start from source | `start.bat` or `npm start` |
+| Build both `.exe` files | `build.bat`, results in `dist/` |
+| Code check and unit tests | `npm run lint`, `npm test` |
+| Drive the real app | `npm run test:e2e` (the capture test needs `ffmpeg` on the path) |
+| Install, update, break and roll back a real test app | `npm run test:update` |
+| Publish a version | `release.bat`, see [docs/RELEASING.md](docs/RELEASING.md) |
+
+`release.bat` asks for the kind of version, runs the tests, and pushes a tag. [GitHub Actions](https://github.com/AkoSuminoe/flowread/actions) then tests, builds, signs and publishes it. How the update key and an optional Windows certificate are set up is in [docs/RELEASING.md](docs/RELEASING.md).
 
 **Local speech recognition:** set `STT_PROVIDER=whisper` and `STT_WS_URL`. The protocol is documented in [stt/whisper-local.js](stt/whisper-local.js).
 
