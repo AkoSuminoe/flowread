@@ -4,6 +4,7 @@ const { ROOT, ctx, send } = require('./context');
 const { OPACITY_MIN, saveSettings } = require('./settings-store');
 
 const { createCaptureProtection } = require('./capture-protection');
+const { hideMark } = require('./global-scroll');
 let original = null;
 let capture;
 const DEFAULT_SIZE = { width: 900, height: 420 };
@@ -116,6 +117,7 @@ function restore() {
 function setCapture(on) {
   ctx.settings.hideFromCapture = !!on;
   saveSettings();
+  hideMark(); // The next turn of the wheel shows it again with the new setting.
   return capture.apply(!!on);
 }
 

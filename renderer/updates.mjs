@@ -543,6 +543,7 @@ function isActivelyReading() {
   if (lastPlayback.status === 'countdown') return true;
   if (lastPlayback.pacing === 'timed' && lastPlayback.status === 'running') return true;
   if (lastPlayback.pacing === 'voice' && lastPlayback.status === 'running' && hasRecentReadingMove()) return true;
+  if (lastPlayback.pacing === 'scroll' && hasRecentReadingMove()) return true;
   return false;
 }
 

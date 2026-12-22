@@ -27,7 +27,7 @@ export const state = {
   fontWeight: parseInt(store.get('fontWeight', '400'), 10) || 400,
   textOpacity: parseFloat(store.get('textOpacity', '1')) || 1,
   highlight: store.get('highlight', 'sentence'), // 'sentence' | 'line' | 'word' | 'off'
-  pacing: store.get('pacing', 'voice'),          // 'voice' | 'timed' | 'scroll'
+  pacing: ['timed', 'scroll'].find(p => p === store.get('pacing')) || 'voice',          // 'voice' | 'timed' | 'scroll'
   wpm: parseInt(store.get('wpm', '140'), 10) || 140,
   countdown: Math.max(0, Math.min(10, parseInt(store.get('countdown', '3'), 10) || 0)), // seconds, 0 = off
 };

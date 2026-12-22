@@ -1,6 +1,6 @@
 const assert = require('node:assert');
 const { suite } = require('./suite.cjs');
-const { sleep } = require('./harness.cjs');
+const { sleep, until } = require('./harness.cjs');
 
 const SCRIPT = '# Intro\nHello and welcome to this **important** talk about focus. We begin now with a second sentence.\n\n# Next\nAnother slide begins here with more words to read aloud today.';
 const overflow = (t) => t.page.evaluate(() => {
@@ -102,5 +102,18 @@ suite([
     assert.ok(ms < 600, `${ms} ms`);
     await t.say('sentence 0 has exactly ten words', true);
     assert.ok(await t.pointer() >= 5);
+  }],
+  ['the global wheel scrolls whatever is open', { script: Array.from({ length: 80 }, (_, i) => `Line ${i} of a long script.`).join('\n') }, async (t) => {
+    const top = (sel) => t.page.evaluate((s) => document.querySelector(s).scrollTop, sel);
+    const moves = async (sel, what) => { const before = await top(sel); await t.command('wheel', 2); await until(async () => await top(sel) > before + 60, what); };
+    await moves('#follow', 'the script');
+    await t.command('toggle-edit'); await until(() => t.page.isVisible('#editor.active'), 'the editor');
+    await moves('#scriptInput', 'the editor');
+    await t.page.click('#btnEditorCancel');
+    await t.command('toggle-mode');
+    await t.page.evaluate(() => { document.getElementById('transcript').innerHTML = '<p>line</p>'.repeat(80); });
+    await moves('#transcript', 'the transcript');
+    await t.command('settings'); await t.page.evaluate(() => document.getElementById('tab-keys').click()); await sleep(200);
+    await moves('#settings .pane:not([hidden])', 'settings');
   }],
 ]);

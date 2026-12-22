@@ -34,14 +34,40 @@ export function manualScroll(deltaPx) {
   frame = requestAnimationFrame(glideOn);
 }
 
+// Moves one step closer; true when it has arrived.
+function approach(box, g, now) {
+  const elapsed = Math.min(50, Math.max(0, now - g.last));
+  g.last = now;
+  g.position += (g.goal - g.position) * (1 - Math.exp(-elapsed / GLIDE_MS));
+  const done = Math.abs(g.goal - g.position) < 0.5;
+  box.scrollTop = done ? g.goal : g.position;
+  return done;
+}
+
 function glideOn(now) {
-  const elapsed = Math.min(50, Math.max(0, now - glide.last));
-  glide.last = now;
-  glide.position += (glide.goal - glide.position) * (1 - Math.exp(-elapsed / GLIDE_MS));
-  const done = Math.abs(glide.goal - glide.position) < 0.5;
-  $('follow').scrollTop = done ? glide.goal : glide.position;
-  if (done) return stop();
+  if (approach($('follow'), glide, now)) return stop();
   frame = requestAnimationFrame(glideOn);
+}
+
+// The same glide for the editor, settings and other boxes. Returns where it will stop.
+let boxGlide = null;
+export function glideBox(box, deltaPx) {
+  const running = boxGlide?.box === box ? boxGlide : null;
+  const position = running?.position ?? box.scrollTop;
+  const goal = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, (running?.goal ?? position) + deltaPx));
+  if (boxGlide) cancelAnimationFrame(boxGlide.frame);
+  boxGlide = null;
+  if (reduced()) {
+    box.scrollTop = goal;
+    return goal;
+  }
+  const g = boxGlide = { box, position, goal, last: performance.now() };
+  const step = now => {
+    if (approach(box, g, now)) boxGlide = null;
+    else g.frame = requestAnimationFrame(step);
+  };
+  g.frame = requestAnimationFrame(step);
+  return goal;
 }
 
 // One turn of the wheel moves about two and a half lines, whatever the text size.
@@ -122,6 +148,7 @@ export function scheduleScroll(instant = false, explicit = false) {
   manualPointer = undefined;
   const next = Math.max(0, top + height / 2 - root.clientHeight * readingRatio());
   if (!instant && next === target && !(motion && reduced())) return;
+  if (glide) stop(); // A jump wins over a wheel that is still gliding.
   const now = performance.now();
   const { top: from, speed: velocity } = motion ? sample(now) : { top: root.scrollTop, speed: 0 };
   target = next;

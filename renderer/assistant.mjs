@@ -1,6 +1,6 @@
 import { api, $, state, on } from './state.mjs';
 import { status } from './chrome.mjs';
-import { manualScroll, wheelStep } from './scroll-controller.mjs';
+import { glideBox, manualScroll, wheelStep } from './scroll-controller.mjs';
 
 const MAX_LINES = 500;
 const finals = [];
@@ -111,35 +111,18 @@ export function clearAssist() {
   autoScrollTranscript = true;
 }
 
-export function scrollActive(dir) {
-  const step = 90 * dir;
-  const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-  if (state.whatsNew) {
-    const body = $('whatsNewBody');
-    if (body) body.scrollBy({ top: step, behavior });
-    return;
-  }
-  if (state.panel === 'settings') {
-    const pn = document.querySelector('#settings .pane:not([hidden])');
-    if (pn) pn.scrollBy({ top: step, behavior });
-    return;
-  }
-  if (state.mode === 'assist') {
-    const box = $('transcript');
-    box.scrollBy({ top: step, behavior });
-    setTimeout(() => {
-      autoScrollTranscript = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-    }, 300);
-  } else {
-    manualScroll(step);
-  }
+// Scrolls whatever is on screen: release notes, settings, editor, transcript or script.
+function scrollView(delta) {
+  let box = null;
+  if (state.whatsNew) box = $('whatsNewBody');
+  else if (state.panel === 'settings') box = document.querySelector('#settings .pane:not([hidden])');
+  else if (state.marking) box = null;
+  else if (state.editing) box = $('scriptInput');
+  else if (state.mode === 'assist') box = $('transcript');
+  if (!box) return manualScroll(delta);
+  const goal = glideBox(box, delta);
+  if (box.id === 'transcript') autoScrollTranscript = goal >= box.scrollHeight - box.clientHeight - 4;
 }
-
+export function scrollActive(dir) { scrollView(90 * dir); }
 // The wheel, turned over any app while the scroll keys are held.
-export function wheelActive(notches) {
-  const box = state.panel === 'settings' ? document.querySelector('#settings .pane:not([hidden])')
-    : state.editing ? $('editor')
-      : state.mode === 'assist' ? $('transcript') : null;
-  if (box) box.scrollBy({ top: wheelStep(notches) });
-  else manualScroll(wheelStep(notches));
-}
+export function wheelActive(notches) { scrollView(wheelStep(notches)); }

@@ -30,7 +30,7 @@ const hooks = registerHooks({
   },
 });
 const { state, doc } = await import('../../renderer/state.mjs');
-const { scheduleScroll, manualScroll, isManual } = await import('../../renderer/scroll-controller.mjs');
+const { glideBox, scheduleScroll, manualScroll, isManual } = await import('../../renderer/scroll-controller.mjs');
 const follow = await import('../../renderer/follow.mjs');
 const { parseScript } = await import('../../renderer/script-parser.mjs');
 hooks.deregister();
@@ -192,6 +192,27 @@ test('the wheel glides, adds up quick turns and stops at the ends', () => {
   assert.equal(root.scrollTop, 4400);
   assert.equal(clock.count, 0);
   reduced = false;
+});
+
+test('a jump wins over a wheel that is still gliding', () => {
+  follow.setPacing('voice');
+  follow.jumpTo(0);
+  settle();
+  manualScroll(300);
+  clock.step(16);
+  follow.jumpTo(10);
+  settle();
+  assert.equal(root.scrollTop, 120 + 5 * 34 + 10 - 500 * 0.26);
+});
+
+test('other boxes glide too, without touching the script', () => {
+  const box = { scrollTop: 0, scrollHeight: 900, clientHeight: 300 }, before = root.scrollTop;
+  assert.equal(glideBox(box, 100), 100);
+  clock.step(16);
+  assert.ok(box.scrollTop > 0 && box.scrollTop < 100);
+  assert.equal(glideBox(box, 9999), 600);
+  settle();
+  assert.deepEqual([box.scrollTop, root.scrollTop], [600, before]);
 });
 
 test('scroll pacing keeps the place at the reading line and has nothing to play', () => {

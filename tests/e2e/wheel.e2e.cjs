@@ -67,7 +67,7 @@ suite([
       assert.equal(await scriptTop(t), start);
 
       hold(); await sleep(150);
-      assert.equal(await mark(t), null, 'no mark before the wheel turns');
+      assert.ok(!(await mark(t))?.shown, 'no mark before the wheel turns');
       for (let i = 0; i < 4; i++) { wheel(1); await sleep(60); }
       await sleep(700);
       assert.equal(await otherTop(t), other, 'the app below must not scroll');
@@ -112,10 +112,31 @@ suite([
         assert.equal(shown(seen.true), 0, 'the mark must not be in any frame');
       }
       assert.equal((await t.page.evaluate(() => window.overlay.wheel.set('off'))).key, 'off');
-      const other = await otherTop(t);
+      const before = [await scriptTop(t), await otherTop(t)];
       hold(); await sleep(150); wheel(1); await sleep(500); release();
       assert.equal((await mark(t)).shown, false);
-      assert.ok(other >= 0);
+      assert.equal(await scriptTop(t), before[0]);
+    } finally { release(); back(); }
+  }],
+  ['switching capture hiding hides the mark at once, and it stays on the screen at the edge', { script: SCRIPT, settings: { ...settings, hideFromCapture: false } }, async (t) => {
+    const { back } = await openOther(t);
+    try {
+      const area = await t.app.evaluate(({ screen }) => {
+        const d = screen.getPrimaryDisplay();
+        return { corner: screen.dipToScreenPoint({ x: d.bounds.x + d.bounds.width - 3, y: d.bounds.y + d.bounds.height - 3 }), ...d.bounds };
+      });
+      hold(); await sleep(150); wheel(1); await sleep(300);
+      assert.equal((await mark(t)).shown, true);
+      const status = await t.page.evaluate(() => window.overlay.capture.set(true).then((s) => s.state));
+      assert.deepEqual([status, (await mark(t)).shown], ['on', false]);
+      setCursor(area.corner.x, area.corner.y); wheel(1); await sleep(300);
+      const m = await mark(t);
+      assert.ok(m.shown && m.bounds.x + m.bounds.width <= area.x + area.width && m.bounds.y + m.bounds.height <= area.y + area.height, JSON.stringify(m));
+      release(); await sleep(200);
+      await t.page.evaluate(() => window.overlay.bindings.capture(true));
+      const top = await scriptTop(t);
+      hold(); await sleep(150); wheel(-1); await sleep(400); release();
+      assert.deepEqual([(await mark(t)).shown, await scriptTop(t)], [false, top], 'quiet while a shortcut is recorded');
     } finally { release(); back(); }
   }],
 ], { parallel: 1 });
