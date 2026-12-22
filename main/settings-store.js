@@ -6,25 +6,78 @@ const { ctx } = require('./context');
 const OPACITY_DEFAULT = 0.92;
 const OPACITY_MIN = 0.2;
 const OPACITY_STEP = 0.08;
+const DEFAULT_PREFIX = 'CommandOrControl+Shift+Alt';
+let settingsFile, saveTimer;
 
-let settingsFile = null;
-ctx.settings = { displayId: null, bounds: null, opacity: OPACITY_DEFAULT, bindings: {} };
+function atomicWrite(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = file + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(data, null, 2), { flush: true });
+  fs.renameSync(temp, file);
+}
+
+function validBounds(b) {
+  return b && ['x', 'y', 'width', 'height'].every(k => Number.isInteger(b[k]) && Math.abs(b[k]) < 1000000)
+    && b.width >= 260 && b.height >= 140;
+}
+
+function validate(data, legacy) {
+  const bindings = {};
+  for (const [id, value] of Object.entries(data.bindings || {})) {
+    if (/^([a-z]+(-[a-z]+)*|goto-slide:\d+)$/.test(id)
+      && (value === null || (typeof value === 'string' && value.trim() && value.length <= 128))) bindings[id] = value;
+  }
+  const b = data.bounds;
+  return {
+    displayId: Number.isSafeInteger(data.displayId) ? data.displayId : null,
+    bounds: validBounds(b) ? { x: b.x, y: b.y, width: b.width, height: b.height } : null,
+    opacity: Number.isFinite(data.opacity) ? Math.max(OPACITY_MIN, Math.min(1, data.opacity)) : OPACITY_DEFAULT,
+    bindings,
+    hideFromCapture: data.hideFromCapture !== false,
+    hotkeyPrefix: typeof data.hotkeyPrefix === 'string' && /^(?:CommandOrControl|CmdOrCtrl|Ctrl|Control|Alt|Shift|Super)(?:\+(?:CommandOrControl|CmdOrCtrl|Ctrl|Control|Alt|Shift|Super))*$/i.test(data.hotkeyPrefix)
+      ? data.hotkeyPrefix : legacy ? 'CommandOrControl+Alt' : DEFAULT_PREFIX,
+  };
+}
+
+ctx.settings = validate({}, false);
 
 function loadSettings() {
-  settingsFile = path.join(app.getPath('userData'), 'settings.json');
+  clearTimeout(saveTimer);
+  const dir = app.getPath('userData');
+  const file = path.join(dir, 'settings.json');
+  settingsFile = file;
+  let data = {}, legacy = false;
   try {
-    const data = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-    ctx.settings = { ...settings, ...data, bindings: { ...(data.bindings || {}) } };
-  } catch { /* first run */ }
-  if (typeof ctx.settings.opacity !== 'number') ctx.settings.opacity = OPACITY_DEFAULT;
+    const raw = fs.readFileSync(file, 'utf8');
+    try {
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+      data = parsed;
+    } catch {
+      fs.renameSync(file, file + '.corrupt-' + Date.now());
+    }
+    legacy = !Object.hasOwn(data, 'hotkeyPrefix') && !Object.hasOwn(data, 'hideFromCapture') && fs.existsSync(file);
+    if (legacy) {
+      const backup = path.join(dir, 'settings.v1.json');
+      if (!fs.existsSync(backup)) fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') settingsFile = null;
+  }
+  ctx.settings = validate(data, legacy);
+  if (legacy) flushSettings();
 }
 
-let saveTimer = null;
+function flushSettings() {
+  clearTimeout(saveTimer);
+  if (!settingsFile) return;
+  try { atomicWrite(settingsFile, ctx.settings); }
+  catch { console.warn('Could not save settings.'); }
+}
+
 function saveSettings() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { fs.writeFileSync(settingsFile, JSON.stringify(ctx.settings, null, 2)); } catch { /* ignore */ }
-  }, 300);
+  saveTimer = setTimeout(flushSettings, 300);
 }
 
-module.exports = { OPACITY_DEFAULT, OPACITY_MIN, OPACITY_STEP, loadSettings, saveSettings };
+module.exports = { OPACITY_DEFAULT, OPACITY_MIN, OPACITY_STEP, loadSettings, saveSettings, flushSettings, atomicWrite, validBounds };

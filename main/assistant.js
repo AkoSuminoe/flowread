@@ -12,26 +12,18 @@ const SYSTEM_PROMPT = [
   'If the transcript has no clear question, give 1-2 bullets with the most useful thing to say next.',
 ].join(' ');
 
-let anthropic = null;
+const keys = require('./keys');
 let askSeq = 0;
 let currentStream = null;
 
-function initAssistant() {
-  if (process.env.ANTHROPIC_API_KEY) {
-    anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  }
-}
-
-const hasAssistant = () => !!anthropic;
+const hasAssistant = () => keys.status().anthropic !== 'none';
 
 async function ask(lines) {
-  const id = ++askSeq;
-  if (currentStream) {
-    try { currentStream.abort(); } catch { /* ignore */ }
-    currentStream = null;
-  }
-  if (!anthropic) {
-    send('claude:event', { id, type: 'error', message: 'ANTHROPIC_API_KEY missing in .env' });
+  abortAssistant();
+  const id = askSeq;
+  let stream;
+  if (!hasAssistant()) {
+    send('claude:event', { id, type: 'error', message: 'Add an Anthropic key in settings.' });
     return;
   }
   const transcript = (Array.isArray(lines) ? lines : [])
@@ -45,33 +37,36 @@ async function ask(lines) {
   }
 
   send('claude:event', { id, type: 'start' });
-  const stream = anthropic.messages.stream({
-    model: CLAUDE_MODEL,
-    max_tokens: 600,
-    system: SYSTEM_PROMPT,
-    messages: [{
-      role: 'user',
-      content: `Transcript (oldest first, most recent last):\n${transcript}`,
-    }],
-  });
-  currentStream = stream;
-
-  stream.on('text', (delta) => {
-    if (id === askSeq) send('claude:event', { id, type: 'delta', text: delta });
-  });
-
   try {
+    const anthropic = keys.withKey('anthropic', apiKey => new Anthropic({ apiKey }));
+    stream = anthropic.messages.stream({
+      model: CLAUDE_MODEL,
+      max_tokens: 600,
+      system: SYSTEM_PROMPT,
+      messages: [{
+        role: 'user',
+        content: `Transcript (oldest first, most recent last):\n${transcript}`,
+      }],
+    });
+    currentStream = stream;
+
+    stream.on('text', (delta) => {
+      if (id === askSeq) send('claude:event', { id, type: 'delta', text: delta });
+    });
     await stream.finalMessage();
     if (id === askSeq) send('claude:event', { id, type: 'done' });
   } catch (err) {
-    if (id === askSeq) send('claude:event', { id, type: 'error', message: err.message || String(err) });
+    if (id === askSeq && err.name !== 'AbortError' && err.name !== 'APIUserAbortError') {
+      send('claude:event', { id, type: 'error', message: 'Could not get an answer. Check your connection and Anthropic key.' });
+    }
   } finally {
     if (currentStream === stream) currentStream = null;
   }
 }
 
 function abortAssistant() {
+  askSeq++;
   if (currentStream) { try { currentStream.abort(); } catch { /* ignore */ } }
 }
 
-module.exports = { CLAUDE_MODEL, initAssistant, hasAssistant, ask, abortAssistant };
+module.exports = { CLAUDE_MODEL, hasAssistant, ask, abortAssistant };

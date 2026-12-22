@@ -1,7 +1,8 @@
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
-
 const { app } = require('electron');
+const folders = [__dirname];
+if (app.isPackaged) folders.push(process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(app.getPath('exe')));
+require('dotenv').config({ path: folders.filter(Boolean).map(dir => path.join(dir, '.env')), quiet: true });
 
 // The folder name predates the FlowRead name; changing it would lose saved scripts.
 app.setPath('userData', process.env.FLOWREAD_USER_DATA || path.join(app.getPath('appData'), 'presenter-notes-overlay'));
@@ -11,14 +12,12 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 const { ctx } = require('./main/context');
-const { loadSettings } = require('./main/settings-store');
+const { loadSettings, flushSettings } = require('./main/settings-store');
 const { createWindow } = require('./main/window');
 const { applyBindings, stopBindings } = require('./main/bindings');
 const { setupMediaHandlers } = require('./main/media');
-const { initAssistant, abortAssistant } = require('./main/assistant');
+const { abortAssistant } = require('./main/assistant');
 const { stopStt } = require('./main/ipc');
-
-initAssistant();
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
@@ -33,6 +32,7 @@ app.on('second-instance', () => {
 });
 
 app.on('will-quit', () => {
+  flushSettings();
   stopBindings();
   stopStt();
   abortAssistant();
