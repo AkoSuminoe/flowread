@@ -3,7 +3,7 @@ import { hash } from './script-parser.mjs';
 import { paint } from './reader-view.mjs';
 import { updateSlideLabel } from './slides.mjs';
 import { scheduleScroll } from './scroll-controller.mjs';
-import { createTracker, followTranscript } from './tracker.mjs';
+import { createTracker } from './tracker.mjs';
 import { createPlayback } from './playback.mjs';
 
 let tracker, loadedScript, scriptHash, saveTimer;
@@ -49,7 +49,7 @@ function setPointer(pointer, reason, instant = false) {
     saveTimer = setTimeout(flush, 300);
     emit('pointer', { pointer, prev, reason });
   }
-  scheduleScroll(instant);
+  scheduleScroll(instant, reason === 'manual' || reason === 'undo' || reason === 'load');
 }
 
 function tracking(status = 'holding') {
@@ -67,8 +67,6 @@ export function handleTranscript(ev) {
   if (result.changed) setPointer(result.pointer, result.reason);
   tracking(result.status);
 }
-
-followTranscript.handle = handleTranscript;
 
 export function scriptLoaded({ restore = false } = {}) {
   loadedScript = state.script;
@@ -89,11 +87,11 @@ export function jumpTo(i) {
   ensureScript();
   if (!tracker) return;
   playback.seek();
-  setPointer(tracker.moveTo(i), 'manual', true);
+  setPointer(tracker.moveTo(i), 'manual');
   tracking();
 }
 export function nudge(n) { jumpTo(doc.pointer + n); }
-export function restart() { jumpTo(0); }
+export function restart() { playback.restart(); jumpTo(0); }
 const sentenceAt = p => doc.sentences.findLastIndex(w => w <= p);
 export function prevSentence() {
   const s = sentenceAt(doc.pointer);
@@ -104,10 +102,10 @@ export function undoJump() {
   ensureScript();
   if (!tracker?.canUndo) return;
   playback.seek();
-  setPointer(tracker.undo(), 'undo', true);
+  setPointer(tracker.undo(), 'undo');
   tracking();
 }
-export function togglePlay() { playback.toggle(); }
+export function togglePlay() { playback.toggle(state.countdown); }
 export function startCountdown() { playback.startCountdown(state.countdown); }
 export function setPacing(p) {
   state.pacing = p;

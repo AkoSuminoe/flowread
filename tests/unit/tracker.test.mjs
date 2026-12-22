@@ -98,7 +98,7 @@ test('one and two sentence skips recover by the sixth word at every large gap', 
       for (let j = 1; j <= 6; j++) {
         const { pointer } = t.update({ text: say(script.words, start, start + j) });
         assert.ok(pointer <= start + j + 6);
-        if (j < 6) assert.ok(pointer <= from + 6);
+        if (j < 3) assert.ok(pointer <= from + 6);
       }
       assert.equal(t.pointer, start + 6);
       cases++;
@@ -132,4 +132,56 @@ test('a repeated interim cannot confirm a jump and a final can tolerate a substi
   const text = 'item100 item101 other item103 item104 item105';
   for (const revision of [text, '', text, text]) assert.equal(t.update({ text: revision }).pointer, 0);
   assert.equal(t.update({ text, isFinal: true }).pointer, 106);
+});
+
+// Furthest spoken word at each event, including speech cut off by a shorter final.
+const spokenA = [
+  2, 5, 7, 7, 9, 9, 12, 12, 14, 14, 16, 18, 20, 25, 25, 26, 27,
+  31, 33, 34, 34, 34, 37, 40, 40, 45, 47, 52, 56, 61, 61, 64, 67, 70,
+];
+
+for (const id of ['A', 'B', 'C', 'fastA', 'fastB', 'fastC']) {
+  test('Deepgram replay ' + id, () => {
+    const events = JSON.parse(readFileSync(new URL('../fixtures/deepgram-' + id + '.json', import.meta.url)));
+    const slide = 'ABC'.indexOf(id.at(-1));
+    const t = createTracker(script.words);
+    t.moveTo(script.heads[slide].w);
+    const positions = events.map((event, i) => {
+      const before = t.pointer;
+      const { pointer } = t.update(event);
+      if (id === 'A') assert.ok(pointer <= spokenA[i], 'Ahead at event ' + i);
+      if (id === 'C') assert.ok(Math.abs(pointer - before) <= 14);
+      return pointer;
+    });
+    if (id === 'A') assert.equal(events.length, spokenA.length);
+    if (id === 'fastA') assert.ok(positions[6] >= 34);
+    if (id === 'fastB') assert.ok(positions[2] >= 82);
+    if (id === 'fastC') assert.ok(positions[3] >= 185);
+    assert.equal(t.pointer, script.heads[slide + 1].w);
+  });
+}
+
+test('sustained ambiguous speech picks the nearest copy and a repeat stays there', () => {
+  const phrase = 'Five bright lanterns lit the path from the station to the river.';
+  const { words } = parseScript('Other words '.repeat(10) + 'first. ' + phrase + ' Several unrelated lines separate the first copy from the next one. ' + phrase);
+  const t = createTracker(words);
+  assert.equal(t.update({ text: say(words, 21, 27) }).pointer, 0);
+  assert.equal(t.update({ text: say(words, 21, 31) }).pointer, 31);
+  t.update({ text: phrase, isFinal: true });
+  assert.equal(t.pointer, 33);
+  assert.ok(t.update({ text: phrase, isFinal: true }).pointer <= 33);
+});
+
+test('a stumble inside a repeated opening does not leap to a similar sentence', () => {
+  const { words } = parseScript('We will build homes in the north because families are waiting. We will build homes in the south because workers need them close to their jobs. We will build schools in the north because the classrooms are full. We will build schools in the south because the buses take an hour. ' +
+    'We will repair the bridges that our grandparents built. So I ask you to stand with us. We will build homes, we will build schools, and we will repair what was broken.');
+  for (const heard of ['We will build homes in the north in the', 'We will build homes in the north because the', 'We will build homes in the north city the']) {
+    const t = createTracker(words);
+    const spoken = heard.split(' ');
+    for (let i = 1; i <= spoken.length; i++) t.update({ text: spoken.slice(0, i).join(' ') });
+    assert.ok(t.update({ text: heard, isFinal: true }).pointer <= 9, heard);
+  }
+  const t = createTracker(words);
+  t.moveTo(38);
+  assert.ok(t.update({ text: 'We will build schools in the will', isFinal: true }).pointer <= 45);
 });

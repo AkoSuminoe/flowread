@@ -8,6 +8,7 @@
     "start": "electron .",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "node tests/e2e/run.mjs",
+    "test:sim": "node tests/sim/tracker-sim.mjs",
     "dist": "electron-builder --win"
   },
   "dependencies": {
