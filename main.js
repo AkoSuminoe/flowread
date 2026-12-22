@@ -1,5 +1,5 @@
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
+if (!process.env.FLOWREAD_NO_DOTENV) require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 
 const { app } = require('electron');
 

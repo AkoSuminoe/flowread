@@ -1,0 +1,94 @@
+const assert = require('node:assert');
+const { suite } = require('./suite.cjs');
+const { sleep } = require('./harness.cjs');
+
+const SCRIPT = '# Intro\nHello and welcome to this **important** talk about focus. We begin now with a second sentence.\n\n# Next\nAnother slide begins here with more words to read aloud today.';
+const overflow = (t) => t.page.evaluate(() => {
+  const wide = [...document.querySelectorAll('body *')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return false;
+    for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX) && p !== document.body && p.id !== 'panel') return p.scrollWidth > p.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(p).overflowX);
+    return r.right > innerWidth + 1 || r.left < -1;
+  });
+  return [...new Set(wide.map((e) => e.id || e.className || e.tagName))].slice(0, 6);
+});
+
+suite([
+  ['no native popups, no Turkish text, every control labelled', { script: SCRIPT }, async (t) => {
+    await t.command('settings'); await sleep(400);
+    const r = await t.page.evaluate(() => ({
+      selects: document.querySelectorAll('select, datalist').length,
+      titles: [...document.querySelectorAll('[title]')].map((e) => e.id || e.className),
+      turkish: (document.body.innerText + document.body.innerHTML).match(/[ğĞşŞıİ]\w*/g),
+      unlabelled: [...document.querySelectorAll('button, input, textarea')].filter((e) => !(e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.labels?.length || e.textContent.trim())).map((e) => e.id || e.outerHTML.slice(0, 60)),
+    }));
+    assert.deepEqual(r, { selects: 0, titles: [], turkish: null, unlabelled: [] });
+  }],
+  ['settings fit at 260x140 and 440 wide on every tab', { script: SCRIPT }, async (t) => {
+    await t.command('settings'); await sleep(300);
+    for (const [w, h] of [[260, 140], [440, 300]]) {
+      await t.win((win, s) => win.setSize(s[0], s[1]), [w, h]); await sleep(250);
+      for (const tab of await t.page.$$('[role=tab]')) {
+        await tab.evaluate((e) => e.click()); await sleep(80);
+        assert.deepEqual(await overflow(t), [], `${await tab.innerText()} at ${w}px`);
+      }
+    }
+  }],
+  ['hover controls and messages never move the text', { script: SCRIPT }, async (t) => {
+    const top = () => t.page.evaluate(() => Math.round(document.querySelector('#follow .w').getBoundingClientRect().top));
+    await sleep(300);
+    const before = await top();
+    await t.page.mouse.move(300, 10); await sleep(300);
+    assert.equal(await top(), before, 'controls');
+    await t.command('speed', 10); await sleep(300);
+    assert.equal(await top(), before, 'message');
+  }],
+  ['click a word, edit and save, Escape order', { script: SCRIPT }, async (t) => {
+    await t.page.click('#follow .w[data-i="5"]'); await sleep(100);
+    assert.equal(await t.pointer(), 5);
+    await t.command('toggle-edit'); await sleep(300);
+    await t.page.fill('#scriptInput', '# New\nFresh words for the saved script here.');
+    await t.page.keyboard.press('Escape'); await sleep(300);
+    assert.equal(await t.page.evaluate(() => document.querySelectorAll('#follow .w').length), 7);
+    assert.equal(await t.pointer(), 0);
+    await t.command('settings'); await sleep(200);
+    await t.page.keyboard.press('Escape'); await sleep(200);
+    assert.equal(await t.page.evaluate(() => document.getElementById('settings').classList.contains('active')), false);
+  }],
+  ['Space pauses, arrows move by sentence when the window has focus', { script: SCRIPT }, async (t) => {
+    await t.win((w) => w.focus()); await sleep(100);
+    await t.page.keyboard.press('ArrowRight'); await sleep(100);
+    assert.equal(await t.pointer(), 9);
+    await t.page.keyboard.press('ArrowLeft'); await sleep(100);
+    assert.equal(await t.pointer(), 0);
+    await t.page.keyboard.press('Space');
+    await t.say('hello and welcome', true);
+    assert.equal(await t.pointer(), 0);
+  }],
+  ['slide marks: add, jump, and text does not shift inside the line', { script: 'One two three four five six seven eight.\n\nNine ten eleven twelve thirteen.', storage: { slides: 'null' } }, async (t) => {
+    await t.page.keyboard.press('Escape'); await sleep(100);
+    const left = () => t.page.evaluate(() => document.querySelector('#follow .w[data-i="8"]').getBoundingClientRect().left);
+    const before = await left();
+    await t.command('mark-mode'); await sleep(200);
+    await t.page.click('#follow .w[data-i="8"]'); await sleep(100);
+    await t.page.keyboard.press('Escape'); await sleep(200);
+    assert.ok(Math.abs(await left() - before) < 1, 'word did not move sideways');
+    await t.command('goto-slide', 1); await sleep(100);
+    assert.equal(await t.pointer(), 8);
+  }],
+  ['profile switching keeps each look', { script: SCRIPT }, async (t) => {
+    const size = () => t.page.evaluate(() => getComputedStyle(document.querySelector('#follow .w')).fontSize);
+    const sit = await size();
+    await t.command('profile-toggle'); await sleep(500);
+    assert.notEqual(await size(), sit);
+    await t.command('profile-toggle'); await t.command('profile-toggle'); await t.command('profile-toggle'); await sleep(900);
+    assert.equal(await size(), sit);
+  }],
+  ['10,000 words render and follow quickly', { script: Array.from({ length: 1000 }, (_, i) => `Sentence ${i} has exactly ten words in it right here.`).join('\n') }, async (t) => {
+    const ms = await t.page.evaluate(async () => { const { renderScript } = await import('./renderer/reader-view.mjs'); const a = performance.now(); renderScript(); document.body.offsetHeight; return performance.now() - a; });
+    console.log(`        render + layout: ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 600, `${ms} ms`);
+    await t.say('sentence 0 has exactly ten words', true);
+    assert.ok(await t.pointer() >= 5);
+  }],
+]);
