@@ -11,7 +11,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -47,7 +47,7 @@
   font-family: var(--font-text);
   font-size: 14px;
   line-height: 1.6;
-  padding: 14px 16px;
+  padding: 16px;
   user-select: text;
 }
 
@@ -64,8 +64,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 8px 16px;
   border-top: 1px solid var(--border);
   font-size: 11.5px;
   color: var(--muted);
@@ -93,7 +93,7 @@
 }
 
 .dot-sep {
-  color: var(--border-strong);
+  color: var(--muted);
 }
 
 /* ---------- Assist view ---------- */
@@ -106,7 +106,9 @@
   flex: 1 1 55%;
   min-height: 48px;
   overflow-y: auto;
-  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px;
   font-family: var(--font-text);
   font-size: 14px;
   line-height: 1.55;
@@ -115,7 +117,7 @@
 }
 
 #transcriptLines .line {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   color: var(--text);
 }
 
@@ -125,10 +127,22 @@
 }
 
 #transcript .empty-state {
+  margin: auto;
+  padding: 8px 0 24px;
+  text-align: center;
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.5;
-  max-width: 48ch;
+  line-height: 1.55;
+  max-width: 40ch;
+}
+
+:root[data-low-bg="1"] #transcript .empty-state,
+:root[data-low-bg="1"] #transcript .interim {
+  color: #DCE2EB;
+}
+
+:root[data-low-bg="1"] #transcriptLines .line {
+  color: #FFFFFF;
 }
 
 #answerWrap {
@@ -189,7 +203,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px 6px;
+  padding: 12px 16px 8px;
 }
 
 .brand-wrap {
@@ -222,8 +236,8 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 14px;
+  gap: 20px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -236,7 +250,7 @@
 .tab {
   flex: 0 0 auto;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 2px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -253,6 +267,11 @@
   color: var(--text);
 }
 
+.tab:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
 .tab[aria-selected="true"] {
   color: var(--text);
   border-bottom-color: var(--accent);
@@ -267,29 +286,34 @@
   padding: 16px 16px 24px;
 }
 
+#pane-appearance {
+  padding-top: 0;
+}
+
 /* Hairline-separated groups, no cards */
 .group {
-  padding: 14px 0;
+  padding: 16px 0;
   border-top: 1px solid var(--border);
   max-width: 680px;
 }
 
-.group:first-child {
+.group:first-child,
+.preview-band + .group {
   padding-top: 0;
   border-top: 0;
 }
 
-/* Appearance live preview */
+/* Appearance live preview — sticky while controls scroll, never exceeds 40% of pane height */
 .preview-band {
-  position: relative;
-  margin-bottom: 16px;
-  padding: 14px 24px;
-  max-width: 680px;
-  max-height: 124px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0 -16px 16px;
+  padding: 8px 24px;
+  max-height: min(112px, calc((100vh - 80px) * 0.38));
   overflow: hidden;
-  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: rgba(var(--surface-rgb), var(--bg-opacity));
+  background: var(--surface);
 }
 
 .preview-band > .vf-tick {
@@ -297,6 +321,7 @@
 }
 
 .preview-inner {
+  max-width: 664px;
   font-family: var(--font-display);
   font-size: var(--fs);
   font-weight: var(--fw);
@@ -306,8 +331,11 @@
   word-wrap: break-word;
 }
 
-:root[data-low-bg="1"] .preview-inner {
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.92);
+@media (max-height: 299px) {
+  .preview-band {
+    position: relative;
+    max-height: 84px;
+  }
 }
 
 /* Form rows */
@@ -338,12 +366,51 @@
 }
 
 .field input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   flex: 1 1 80px;
   min-width: 60px;
-  height: 20px;
+  height: 24px;
   margin: 0;
-  accent-color: var(--accent);
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   cursor: pointer;
+}
+
+.field input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-pct, 0%),
+    var(--border-strong) var(--range-pct, 0%),
+    var(--border-strong) 100%
+  );
+}
+
+.field input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: background-color 120ms ease;
+}
+
+.field input[type="range"]:hover::-webkit-slider-thumb,
+.field input[type="range"]:focus-visible::-webkit-slider-thumb {
+  background: var(--accent-hover);
+}
+
+.field input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .field output {
@@ -563,7 +630,7 @@
 }
 
 .bgroup {
-  margin: 16px 0 6px;
+  margin: 16px 0 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   font-size: 11px;
@@ -584,7 +651,8 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  padding: 5px 0;
+  min-height: 32px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -650,7 +718,16 @@
 /* Narrow layout: stack labels over controls below 440px, zero horizontal overflow */
 @media (max-width: 439px) {
   .pane {
-    padding: 12px 10px 20px;
+    padding: 12px 12px 20px;
+  }
+
+  #pane-appearance {
+    padding-top: 0;
+  }
+
+  .preview-band {
+    margin: 0 -12px 12px;
+    padding: 8px 20px;
   }
 
   .field {
@@ -659,9 +736,14 @@
     margin-bottom: 12px;
   }
 
+  .field-lbl:empty {
+    display: none;
+  }
+
   .brow {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 4px;
+    padding: 6px 0;
   }
 
   .brow .lbl {
@@ -677,15 +759,16 @@
   }
 
   .settings-head {
-    padding: 8px 10px 4px;
+    padding: 8px 12px 4px;
   }
 
   #tabs {
-    padding: 0 8px;
+    padding: 0 12px;
+    gap: 16px;
   }
 
   .editor-head,
   .editor-foot {
-    padding: 8px 10px;
+    padding: 8px 12px;
   }
 }

@@ -49,6 +49,27 @@ function ensureSelects() {
   });
 }
 
+export function syncRangeFill(input) {
+  if (!input) return;
+  const min = Number(input.min === '' ? 0 : input.min);
+  const max = Number(input.max === '' ? 100 : input.max);
+  const val = Number(input.value);
+  const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+  input.style.setProperty('--range-pct', `${pct}%`);
+}
+
+function setRangeValue(id, val) {
+  const el = $(id);
+  if (!el) return;
+  const next = String(val);
+  if (el.value !== next) el.value = next;
+  syncRangeFill(el);
+}
+
+function syncAllRangeFills() {
+  document.querySelectorAll('#settings input[type="range"]').forEach(syncRangeFill);
+}
+
 function syncPreview() {
   const inner = $('previewInner');
   const band = $('appearancePreview');
@@ -59,7 +80,7 @@ function syncPreview() {
   if (band) band.dataset.ticks = state.marker;
 }
 
-function syncReadingControls(pb) {
+export function syncReadingControls(pb) {
   const pacing = (pb && pb.pacing) || state.pacing;
   const vBtn = $('setPacingVoice');
   const tBtn = $('setPacingTimed');
@@ -71,30 +92,28 @@ function syncReadingControls(pb) {
     tBtn.classList.toggle('on', pacing === 'timed');
     tBtn.setAttribute('aria-pressed', pacing === 'timed' ? 'true' : 'false');
   }
-  const wpmEl = $('setWpm');
+  setRangeValue('setWpm', state.wpm);
   const outWpm = $('outWpm');
-  if (wpmEl) wpmEl.value = String(state.wpm);
   if (outWpm) outWpm.textContent = `${state.wpm} wpm`;
 
-  const cdEl = $('setCountdown');
+  setRangeValue('setCountdown', state.countdown);
   const outCd = $('outCountdown');
-  if (cdEl) cdEl.value = String(state.countdown);
   if (outCd) outCd.textContent = state.countdown === 0 ? 'Off' : `${state.countdown} s`;
 }
 
 export function syncViewControls() {
   ensureSelects();
-  $('setFont').value = String(state.fontSize);
+  setRangeValue('setFont', state.fontSize);
   $('outFont').textContent = `${state.fontSize}px`;
-  $('setWeight').value = String(state.fontWeight);
+  setRangeValue('setWeight', state.fontWeight);
   $('outWeight').textContent = String(state.fontWeight);
-  $('setLh').value = String(state.lineHeight);
+  setRangeValue('setLh', state.lineHeight);
   $('outLh').textContent = state.lineHeight.toFixed(2);
-  $('setCol').value = String(state.col);
+  setRangeValue('setCol', state.col);
   $('outCol').textContent = state.col >= 80 ? 'Full' : `${state.col} ch`;
 
   const textPct = Math.round(state.textOpacity * 100);
-  $('setTextOpacity').value = String(textPct);
+  setRangeValue('setTextOpacity', textPct);
   $('outTextOpacity').textContent = `${textPct}%`;
 
   selHighlight.setValue(state.highlight);
@@ -107,6 +126,7 @@ export function syncViewControls() {
   $('outMarker').textContent = ticksOn ? 'On' : 'Off';
 
   syncReadingControls(follow.getPlayback());
+  syncAllRangeFills();
   renderProfile();
   syncPreview();
 }
@@ -120,6 +140,8 @@ export async function openSettings() {
   renderChrome();
   syncViewControls();
   updateSlideSummary();
+  keepSelectedTabInView();
+  requestAnimationFrame(keepSelectedTabInView);
   await Promise.all([
     refreshDisplays(),
     refreshMics(),
@@ -301,6 +323,7 @@ $('setOpacity').oninput = (e) => {
   const pct = +e.target.value;
   const v = pct / 100;
   $('outOpacity').textContent = `${pct}%`;
+  syncRangeFill(e.target);
   document.documentElement.style.setProperty('--bg-opacity', String(v));
   document.documentElement.dataset.lowBg = v < 0.8 ? '1' : '0';
   api.setOpacity(v);
@@ -321,6 +344,7 @@ $('setPacingTimed').onclick = () => follow.setPacing('timed');
 $('setWpm').oninput = (e) => {
   const wpm = +e.target.value;
   $('outWpm').textContent = `${wpm} wpm`;
+  syncRangeFill(e.target);
   follow.setWpm(wpm);
   const barSpeedVal = $('barSpeedVal');
   if (barSpeedVal) barSpeedVal.textContent = String(state.wpm);
@@ -328,6 +352,7 @@ $('setWpm').oninput = (e) => {
 $('setCountdown').oninput = (e) => {
   state.countdown = +e.target.value;
   $('outCountdown').textContent = state.countdown === 0 ? 'Off' : `${state.countdown} s`;
+  syncRangeFill(e.target);
   applyView();
 };
 
@@ -384,12 +409,40 @@ $('bindResetAll').onclick = async () => {
   await refreshBindings(await api.bindings.resetAll());
 };
 
-on('view', syncPreview);
+const settingsEl = $('settings');
+if (settingsEl) {
+  const onRangeEvent = (e) => {
+    if (e.target && e.target.matches && e.target.matches('input[type="range"]')) {
+      syncRangeFill(e.target);
+    }
+  };
+  settingsEl.addEventListener('input', onRangeEvent);
+  settingsEl.addEventListener('change', onRangeEvent);
+}
+
+on('view', syncViewControls);
 on('playback', syncReadingControls);
+if (api && api.onCommand) {
+  api.onCommand((name) => {
+    if (name === 'speed') {
+      queueMicrotask(() => {
+        syncReadingControls();
+        const barSpeedVal = $('barSpeedVal');
+        if (barSpeedVal) barSpeedVal.textContent = String(state.wpm);
+      });
+    }
+  });
+}
 
 // ---------- ARIA tabs ----------
 const TAB_ALIAS = { view: 'appearance' };
 const tabButtons = [...document.querySelectorAll('#tabs [role="tab"]')];
+
+function keepSelectedTabInView() {
+  if (state.panel !== 'settings') return;
+  const active = document.querySelector('#tabs [role="tab"][aria-selected="true"]');
+  if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 
 function showTab(rawName, moveFocus = false) {
   let name = TAB_ALIAS[rawName] || rawName;
@@ -405,8 +458,15 @@ function showTab(rawName, moveFocus = false) {
   document.querySelectorAll('#settings .pane').forEach((pane) => {
     pane.hidden = pane.dataset.pane !== name;
   });
+  syncAllRangeFills();
   store.set('settingsTab', name);
 }
+
+const tabsEl = $('tabs');
+if (tabsEl && typeof ResizeObserver === 'function') {
+  new ResizeObserver(keepSelectedTabInView).observe(tabsEl);
+}
+window.addEventListener('resize', keepSelectedTabInView);
 
 tabButtons.forEach((btn, idx) => {
   btn.onclick = () => showTab(btn.dataset.tab);

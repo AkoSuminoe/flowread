@@ -39,6 +39,10 @@
   transition: transform 160ms linear;
 }
 
+:root[data-low-bg="1"] #progressFill {
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.9);
+}
+
 /* Floating 32px control bar — never shifts reading text */
 #topBar {
   position: absolute;
@@ -153,17 +157,30 @@
   letter-spacing: 0.02em;
 }
 
+:root[data-low-bg="1"] #topBar:not(.revealed) #slideLabel {
+  color: #E6EBF2;
+  text-shadow:
+    1px 0 0 rgba(0, 0, 0, 0.88),
+    -1px 0 0 rgba(0, 0, 0, 0.88),
+    0 1px 0 rgba(0, 0, 0, 0.95),
+    0 -1px 0 rgba(0, 0, 0, 0.85);
+}
+
+:root[data-low-bg="1"] #topBar:not(.revealed) .dot {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.88);
+}
+
 #slideLabel:empty {
   display: none;
 }
 
 .badge {
   display: none;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.3;
   background: var(--raised);
   border: 1px solid var(--border-strong);
   color: var(--text);
@@ -229,27 +246,29 @@
   -webkit-app-region: no-drag;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
+  gap: 6px;
+  height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--border-strong);
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--input);
-  color: var(--text);
+  background: transparent;
+  color: var(--muted);
   font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .pill-btn:hover {
   background: var(--border);
+  color: var(--text);
 }
 
 .pill-ico {
   display: inline-flex;
   align-items: center;
-  color: var(--accent);
+  color: currentColor;
 }
 
 .speed-ctl {
@@ -257,11 +276,11 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 26px;
+  height: 28px;
   padding: 0 2px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--input);
+  background: transparent;
 }
 
 .speed-val {
@@ -270,7 +289,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--upcoming);
 }
 
 /* Under 420px wide: show only pause, previous sentence, click-through, settings */
@@ -316,7 +335,6 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  margin-top: 2px;
   font-size: 12px;
   line-height: 1.4;
   background: var(--raised);
