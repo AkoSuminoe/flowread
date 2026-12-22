@@ -83,12 +83,13 @@ suite([
   ['answers to an older question are ignored', { script: SCRIPT }, async (t) => {
     await t.command('toggle-mode');
     await t.say('what is the plan', true);
-    // No key in tests: the main process answers each question with an error carrying its id.
-    await t.command('ask'); await sleep(150);
-    assert.match(await t.page.innerText('#answer'), /Anthropic key/);
-    await t.page.evaluate(() => { document.getElementById('answer').textContent = 'kept'; });
-    await send(t, 'claude:event', { id: 1, type: 'delta', text: 'late' }); await sleep(60);
-    assert.equal(await t.page.innerText('#answer'), 'kept');
+    // Hold back the main process, then deliver both answers in the order a slow network would.
+    await t.app.evaluate(({ ipcMain }) => ipcMain.removeAllListeners('claude:ask'));
+    await t.command('ask'); await t.command('ask'); await sleep(100);
+    for (const ev of [{ id: 1, type: 'start' }, { id: 1, type: 'delta', text: 'old answer' }, { id: 1, type: 'error', message: 'old error' },
+      { id: 2, type: 'start' }, { id: 2, type: 'delta', text: 'new answer' }, { id: 2, type: 'done' }]) await send(t, 'claude:event', ev);
+    await sleep(100);
+    assert.equal(await t.page.innerText('#answer'), 'new answer');
   }],
   ['changing tab stops recording a shortcut; Escape returns focus from a list', { script: SCRIPT }, async (t) => {
     await t.command('settings'); await sleep(300);
