@@ -1,4 +1,4 @@
-import { api, $, store, state, doc, on, emit } from './state.mjs';
+import { api, store, state, doc, emit } from './state.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import { applyView, renderProfile, toggleProfile, placeUnderCamera } from './profiles.mjs';
 import { hash } from './script-parser.mjs';

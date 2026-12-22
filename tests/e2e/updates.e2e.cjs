@@ -341,7 +341,7 @@ suite([
             afterW: getComputedStyle(el, '::after').width,
           };
         }),
-        toast: document.getElementById('status').classList.contains('show'),
+        toast: document.getElementById('status').classList.contains('show') && /update|2\.2\.0/i.test(document.getElementById('status').textContent),
       };
     });
 
@@ -438,7 +438,7 @@ suite([
     }
 
     await t.page.keyboard.press('Escape');
-    await t.page.waitForSelector('#whatsNew[hidden]');
+    await t.page.waitForSelector('#whatsNew[hidden]', { state: 'attached' });
     await sleep(200);
     assert.ok((await getMock(t)).calls.some(([m]) => m === 'dismissWhatsNew'));
 
@@ -468,7 +468,7 @@ suite([
     await t.page.evaluate(() => window.overlay.ghost.set(false));
     await t.page.waitForSelector('#whatsNew:not([hidden])');
     await t.page.click('#whatsNewClose');
-    await t.page.waitForSelector('#whatsNew[hidden]');
+    await t.page.waitForSelector('#whatsNew[hidden]', { state: 'attached' });
     assert.ok((await getMock(t)).calls.some(([m]) => m === 'dismissWhatsNew'));
   }],
 

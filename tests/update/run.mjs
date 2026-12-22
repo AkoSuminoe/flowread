@@ -1,15 +1,29 @@
 // End-to-end update test with real installers. Installs, updates, breaks, rolls back and uninstalls a separate test app.
-// usage: node tests/update/run.mjs [work folder]   (E2E_ONLY="part of a name" runs setup plus matching scenarios)
+// usage: node tests/update/run.mjs [update|rollback|repair|portable]   All groups run side by side without a name.
+// UPDATE_WORK sets the work folder; REUSE_BUILDS=1 keeps installers built there earlier.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { APP, buildApp, release, testKey } from './build.mjs';
+import { APP, GROUPS, buildApp, release, testKey } from './build.mjs';
 import { serve } from './server.mjs';
 
-const work = path.resolve(process.argv[2] || mkdtempSync(path.join(os.tmpdir(), 'flowread-update-')));
+const root = path.resolve(process.env.UPDATE_WORK || mkdtempSync(path.join(os.tmpdir(), 'flowread-update-')));
+const group = process.argv[2];
+if (!group) {
+  const codes = await Promise.all(GROUPS.map((name) => new Promise((resolve) => {
+    let out = '';
+    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), name], { env: { ...process.env, UPDATE_WORK: root }, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
+    p.on('close', (code) => { console.log(`== ${name}\n${out.trim()}\n`); resolve(code); });
+  })));
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
+assert.ok(GROUPS.includes(group), `unknown group ${group}`);
+const work = path.join(root, group);
 mkdirSync(work, { recursive: true });
 const { LOCALAPPDATA, APPDATA } = process.env;
 const DATA = path.join(APPDATA, APP.name);
@@ -20,13 +34,13 @@ const RUN_ONCE = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
 const SCRIPT = 'My own script stays here. '.repeat(30).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function until(fn, what, ms = 60000) {
+async function until(fn, what, ms = 60000, every = 200) {
   const end = Date.now() + ms;
   for (;;) {
     let v; try { v = await fn(); } catch { v = null; }
     if (v) return v;
     if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(200);
+    await sleep(every);
   }
 }
 const reg = (key, name) => {
@@ -39,12 +53,12 @@ const installed = () => reg(UNINSTALL, 'DisplayVersion');
 function processes() {
   const rows = JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', 'ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Where-Object { $_.Path } | Select-Object ProcessId,Path,CommandLine)'], { encoding: 'utf8', maxBuffer: 1e8 }));
   const roots = [installDir(), RECOVERY, CACHE, work].filter(Boolean).map((p) => p.toLowerCase());
-  return rows.filter((r) => r.ProcessId !== process.pid && roots.some((p) => r.Path.toLowerCase().startsWith(p)));
+  return rows.filter((r) => r.ProcessId !== process.pid && (r.Path.endsWith(`\\${APP.product}.exe`) || roots.some((p) => r.Path.toLowerCase().startsWith(p))));
 }
 const kill = () => { for (const p of processes()) try { process.kill(p.ProcessId); } catch { /* gone */ } };
 const quiet = () => until(() => !processes().length, 'the app and its helper to finish', 180000);
 
-let port = 47700;
+let port = 47700 + 40 * GROUPS.indexOf(group);
 const env = { ...process.env, FLOWREAD_NO_DOTENV: '1', DEEPGRAM_API_KEY: '', ANTHROPIC_API_KEY: '', STT_PROVIDER: 'whisper', STT_WS_URL: 'ws://127.0.0.1:9', HOTKEY_PREFIX: 'CommandOrControl+Shift+Alt+Super' };
 delete env.ELECTRON_RUN_AS_NODE; delete env.FLOWREAD_USER_DATA;
 
@@ -72,44 +86,57 @@ assert.equal(installed(), undefined, 'the test app is already installed; uninsta
 rmSync(DATA, { recursive: true, force: true });
 const pem = testKey(work);
 const started = Date.now();
-const jobs = [
-  ['2.0.0', { targets: ['nsis', 'portable'] }],
-  ['2.1.0', { targets: ['nsis', 'portable'] }],
-  ['2.2.0', { change: (dir) => appendFileSync(path.join(dir, 'renderer/boot.mjs'), "\nthrow new Error('broken on purpose');\n") }],
-  ['2.3.0-beta.1', {}],
-];
+const broken = { change: (dir) => appendFileSync(path.join(dir, 'renderer/boot.mjs'), "\nthrow new Error('broken on purpose');\n") };
+const both = { targets: ['portable'] };
+const jobs = {
+  update: [['2.0.0'], ['2.1.0']],
+  rollback: [['2.1.0'], ['2.2.0', broken], ['2.3.0-beta.1']],
+  repair: [['2.0.0'], ['2.1.0']],
+  portable: [['2.0.0', both], ['2.1.0', both]],
+}[group];
+const readdirSafe = (d) => (existsSync(d) ? readdirSync(d) : []);
 const builds = {};
 const reuse = process.env.REUSE_BUILDS;
-await Promise.all([0, 1].map(async () => {
+await Promise.all([0].map(async () => {
   for (let job; (job = jobs.shift());) {
     const out = path.join(work, `out-${job[0]}`);
-    builds[job[0]] = reuse && existsSync(path.join(out, `FlowRead-Setup-${job[0]}.exe`))
+    builds[job[0]] = reuse && readdirSafe(out).some((f) => /^FlowRead-.*\.exe$/.test(f))
       ? { version: job[0], setup: path.join(out, `FlowRead-Setup-${job[0]}.exe`), portable: path.join(out, `FlowRead-Portable-${job[0]}.exe`) }
       : await buildApp(work, ...job);
   }
 }));
-console.log(`built 4 versions in ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(`built in ${Math.round((Date.now() - started) / 1000)} s`);
 const server = await serve();
 const offer = (...list) => { server.state.releases = list; server.state.log.length = 0; };
 
-const scenarios = [
-  ['clean silent install: per user, shortcuts, uninstall entry', async () => {
-    execFileSync(builds['2.0.0'].setup, ['/S']);
-    assert.equal(installed(), '2.0.0');
-    assert.ok(installDir().toLowerCase().startsWith(LOCALAPPDATA.toLowerCase()), installDir());
-    assert.ok(existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)), 'Start menu entry');
-    assert.equal(reg(`HKLM\\Software\\${APP.guid}`, 'InstallLocation'), undefined);
-  }],
-  ['first launch works, settings and script are saved', async () => {
-    offer(release(builds['2.0.0'], pem));
-    const app = await open();
-    await app.page.evaluate(([s, f]) => { localStorage.setItem('script', s); localStorage.setItem('fontSize', f); }, [SCRIPT, '31']);
-    await app.page.reload();
-    await app.call('check');
-    const s = await app.reaches('current');
-    assert.equal(s.currentVersion, '2.0.0'); assert.equal(s.canInstall, true); assert.ok(s.lastCheck);
-    await sleep(500); await app.quit(); await quiet();
-  }],
+const install = (version) => ['clean silent install: per user, shortcuts, uninstall entry', async () => {
+  execFileSync(builds[version].setup, ['/S']);
+  assert.equal(installed(), version);
+  assert.ok(installDir().toLowerCase().startsWith(LOCALAPPDATA.toLowerCase()), installDir());
+  assert.ok(existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)), 'Start menu entry');
+  assert.equal(reg(`HKLM\\Software\\${APP.guid}`, 'InstallLocation'), undefined);
+}];
+const firstLaunch = (version) => ['first launch works, settings and script are saved', async () => {
+  offer(release(builds[version], pem));
+  const app = await open();
+  await app.page.evaluate(([s, f]) => { localStorage.setItem('script', s); localStorage.setItem('fontSize', f); }, [SCRIPT, '31']);
+  await app.page.reload();
+  await app.page.waitForFunction(() => document.querySelector('#follow .w'));
+  await app.call('check');
+  const s = await app.reaches('current');
+  assert.equal(s.currentVersion, version); assert.equal(s.canInstall, true); assert.ok(s.lastCheck);
+  await sleep(500); await app.quit(); await quiet();
+}];
+const uninstall = ['silent uninstall removes the app, keeps the user data', async () => {
+  const dir = installDir();
+  execFileSync(path.join(dir, `Uninstall ${APP.product}.exe`), ['/currentuser', '/S']);
+  await until(() => !installed() && !existsSync(path.join(dir, `${APP.product}.exe`)), 'removal');
+  await until(() => !existsSync(RECOVERY), 'the recovery folder to go', 15000);
+  assert.ok(!existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)));
+  assert.ok(existsSync(path.join(DATA, 'settings.json')), 'user data stays');
+}];
+
+const all = [
   ['offline: the app works and says so', async () => {
     await server.stop();
     const app = await open();
@@ -143,6 +170,7 @@ const scenarios = [
     await app.quit(); await quiet();
   }],
   ['corrupted download is rejected and not fetched again', async () => {
+    rmSync(CACHE, { recursive: true, force: true }); // 2.1.1 has the bytes of 2.1.0; do not let the updater reuse them
     offer(release(builds['2.1.0'], pem), release(builds['2.1.0'], pem, { as: '2.1.1', corrupt: true }));
     let app = await open();
     await app.call('check');
@@ -166,7 +194,7 @@ const scenarios = [
     await app.quit(); await quiet(); assert.equal(installed(), '2.1.0');
   }],
   ['older release is never installed', async () => {
-    offer(release(builds['2.0.0'], pem));
+    offer(release(builds['2.1.0'], pem));
     const app = await open();
     await app.call('check'); await app.reaches('current'); assert.equal(server.count('.exe'), 0);
     await app.quit(); await quiet();
@@ -200,14 +228,14 @@ const scenarios = [
     const again = await open(); assert.equal((await again.status()).currentVersion, '2.3.0-beta.1'); assert.deepEqual(await userData(again), mine); await again.quit(); await quiet();
   }],
   ['installation interrupted halfway is repaired from the RunOnce entry', async () => {
-    execFileSync(builds['2.0.0'].setup, ['/S']); assert.equal(installed(), '2.0.0');
     offer(release(builds['2.1.0'], pem));
     const app = await open();
-    await app.call('setPrefs', { channel: 'stable' }); await app.call('check'); await app.reaches('ready'); await app.quit();
-    await until(() => { try { return JSON.parse(readFileSync(path.join(RECOVERY, 'job.json'), 'utf8')).stage === 'installing'; } catch { return false; } }, 'the installing stage', 120000);
-    await until(() => !existsSync(path.join(installDir(), 'resources', 'app.asar')), 'the old files to be gone', 60000).catch(() => console.log('        (killed before files were removed)'));
+    await app.call('check'); await app.reaches('ready'); await app.quit();
+    const asar = path.join(installDir(), 'resources', 'app.asar'), app0 = exe();
+    await until(() => { try { return JSON.parse(readFileSync(path.join(RECOVERY, 'job.json'), 'utf8')).stage === 'installing'; } catch { return false; } }, 'the installing stage', 120000, 20);
+    await until(() => !existsSync(asar), 'the old files to be gone', 20000, 20).catch(() => console.log('        (killed before files were removed)'));
     for (let i = 0; i < 5 && processes().length; i++) { kill(); await sleep(300); }
-    const before = existsSync(exe());
+    const before = existsSync(app0);
     const command = reg(RUN_ONCE, `!${APP.name}-recovery`);
     assert.ok(command, 'recovery is registered for the next login');
     const [, file, args] = /^"([^"]+)"\s*(.*)$/.exec(command);
@@ -217,14 +245,6 @@ const scenarios = [
     const fixed = await open(); const s = await fixed.status();
     assert.equal(s.currentVersion, installed()); assert.deepEqual(await userData(fixed), mine);
     await fixed.quit(); await quiet();
-  }],
-  ['silent uninstall removes the app, keeps the user data', async () => {
-    const dir = installDir();
-    execFileSync(path.join(dir, `Uninstall ${APP.product}.exe`), ['/currentuser', '/S']);
-    await until(() => !installed() && !existsSync(path.join(dir, `${APP.product}.exe`)), 'removal');
-    await until(() => !existsSync(RECOVERY), 'the recovery folder to go', 15000);
-    assert.ok(!existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)));
-    assert.ok(existsSync(path.join(DATA, 'settings.json')), 'user data stays');
   }],
   ['portable: own data folder, manual download that resumes, new file keeps the data', async () => {
     rmSync(DATA, { recursive: true, force: true });
@@ -251,14 +271,19 @@ const scenarios = [
   }],
 ];
 
+const pick = (...parts) => parts.map((part) => all.find(([name]) => name.includes(part)));
+const scenarios = {
+  update: [install('2.0.0'), firstLaunch('2.0.0'), ...pick('offline', 'installs on quit', 'same script and settings', 'corrupted', 'another key'), uninstall],
+  rollback: [install('2.1.0'), firstLaunch('2.1.0'), ...pick('crashes at startup', 'beta is invisible', 'older release'), uninstall],
+  repair: [install('2.0.0'), firstLaunch('2.0.0'), ...pick('interrupted halfway'), uninstall],
+  portable: pick('portable:'),
+}[group];
 let failed = 0;
-const only = process.env.E2E_ONLY;
 for (const [name, run] of scenarios) {
-  if (only && !name.includes(only) && name !== scenarios[0][0] && name !== scenarios[1][0]) continue;
   const from = Date.now();
   try { await run(); console.log(`  pass  ${name} (${Math.round((Date.now() - from) / 1000)} s)`); } catch (err) {
     failed++; console.log(`  FAIL  ${name}: ${err.message.split('\n').slice(0, 8).join(' ')}`);
-    for (const f of [path.join(DATA, 'logs/updates.log'), path.join(RECOVERY, 'job.json'), path.join(RECOVERY, 'result.json')]) if (existsSync(f)) console.log(`--- ${path.basename(f)}\n${readFileSync(f, 'utf8').slice(-1800)}`);
+    for (const f of [path.join(DATA, 'logs/updates.log'), path.join(RECOVERY, 'job.json'), path.join(RECOVERY, 'result.json')]) if (existsSync(f)) console.log(`--- ${path.basename(f)}\n${readFileSync(f, 'utf8').replace(/,"envelope":.*/, '').slice(-600)}`);
     kill(); await quiet().catch(() => {});
     if (!server.state) break;
   }

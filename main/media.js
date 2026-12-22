@@ -1,11 +1,11 @@
 const { session, desktopCapturer, screen } = require('electron');
-const { ctx, trusted, page } = require('./context');
+const { ctx, trusted, isPage } = require('./context');
 
 function setupMediaHandlers() {
   const ses = session.defaultSession;
   function allowed(wc, permission, details, audio) {
     return wc === ctx.win?.webContents && trusted(wc?.mainFrame) && details?.isMainFrame !== false
-      && (!details?.requestingUrl || details.requestingUrl === page)
+      && (!details?.requestingUrl || isPage(details.requestingUrl))
       && (permission === 'display-capture' || (permission === 'media' && audio));
   }
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
@@ -13,7 +13,7 @@ function setupMediaHandlers() {
     callback(allowed(wc, permission, details, types?.length === 1 && types[0] === 'audio'));
   });
   ses.setPermissionCheckHandler((wc, permission, origin, details) =>
-    (origin === 'file://' || origin === 'file:///' || origin === page)
+    (origin === 'file://' || origin === 'file:///' || isPage(origin))
     && allowed(wc, permission, details, details?.mediaType === 'audio'));
 
   ses.setDisplayMediaRequestHandler(({ frame }, callback) => {

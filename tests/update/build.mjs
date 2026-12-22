@@ -10,7 +10,10 @@ const require = createRequire(import.meta.url);
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { sealManifest, channelOf } = require('../../main/updater/manifest.js');
 
-export const APP = { name: 'flowread-updatetest', product: 'FlowRead Update Test', guid: '5d0c7f7e-3c0e-5f55-9f0a-7e57f10a7e57', port: 47615 };
+export const GROUPS = ['update', 'rollback', 'repair', 'portable'];
+// Every group has its own identity, so groups can run side by side.
+const index = Math.max(0, GROUPS.indexOf(process.argv[2]));
+export const APP = { name: `flowread-test-${GROUPS[index]}`, product: `FlowRead Test ${GROUPS[index]}`, guid: `5d0c7f7e-3c0e-5f55-9f0a-7e57f10a7e5${index}`, port: 47615 + index };
 const SOURCES = ['main.js', 'preload.js', 'index.html', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'main', 'renderer', 'styles', 'stt', 'scripts/sample.txt', 'build'];
 
 export function testKey(dir) {
@@ -31,7 +34,7 @@ export async function buildApp(dir, version, { targets = ['nsis'], change } = {}
   const pkg = JSON.parse(readFileSync(path.join(stage, 'package.json'), 'utf8'));
   Object.assign(pkg, { name: APP.name, productName: APP.product, version });
   pkg.flowread = { ...pkg.flowread, guid: APP.guid, dataFolder: APP.name, feed: { url: `http://127.0.0.1:${APP.port}` } };
-  Object.assign(pkg.build, { appId: 'com.flowread.updatetest', productName: APP.product, compression: 'store' });
+  Object.assign(pkg.build, { appId: `com.flowread.test.${GROUPS[index]}`, productName: APP.product, compression: 'store' });
   pkg.build.nsis.guid = APP.guid;
   pkg.build.win.target = targets.map((target) => ({ target, arch: ['x64'] }));
   writeFileSync(path.join(stage, 'package.json'), JSON.stringify(pkg, null, 2));
@@ -55,8 +58,9 @@ const describe = (file, name) => {
 // A release as the server offers it. `as` publishes the files of one build under another version.
 export function release(build, pem, { as = build.version, corrupt = false } = {}) {
   const setupName = `FlowRead-Setup-${as}.exe`, portableName = `FlowRead-Portable-${as}.exe`;
-  const setup = describe(build.setup, setupName);
-  const portableFile = existsSync(build.portable) ? build.portable : build.setup;
+  // A group builds only the kind it needs; the other entry points to the same file.
+  const [setupFile, portableFile] = [[build.setup, build.portable], [build.portable, build.setup]].map((pair) => pair.find((f) => existsSync(f)));
+  const setup = describe(setupFile, setupName);
   const manifest = { schema: 1, app: APP.name, version: as, channel: channelOf(as), date: new Date().toISOString(), notes: `- Notes for ${as}`, files: { setup, portable: describe(portableFile, portableName) } };
-  return { version: as, corrupt, envelope: sealManifest(manifest, pem), files: { [setupName]: build.setup, [portableName]: portableFile } };
+  return { version: as, corrupt, envelope: sealManifest(manifest, pem), files: { [setupName]: setupFile, [portableName]: portableFile } };
 }

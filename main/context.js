@@ -1,4 +1,5 @@
 const path = require('path');
+const { fileURLToPath } = require('url');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -17,10 +18,14 @@ function send(channel, ...args) {
   if (ctx.win && !ctx.win.isDestroyed()) ctx.win.webContents.send(channel, ...args);
 }
 
-const page = require('url').pathToFileURL(path.join(ROOT, 'index.html')).href;
+const file = path.join(ROOT, 'index.html');
+// Compare paths, not addresses: Node writes C:\Users\SOMEON~1 as %7E, Chromium keeps the ~.
+function isPage(url) {
+  try { return path.relative(file, fileURLToPath(url)) === ''; } catch { return false; }
+}
 function trusted(frame) {
   return !!frame && !!ctx.win && !ctx.win.isDestroyed()
-    && frame === ctx.win.webContents.mainFrame && frame.url === page;
+    && frame === ctx.win.webContents.mainFrame && isPage(frame.url);
 }
 
-module.exports = { ROOT, ctx, send, trusted, page };
+module.exports = { ROOT, ctx, send, trusted, isPage };

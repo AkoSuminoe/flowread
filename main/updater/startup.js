@@ -31,8 +31,8 @@ async function startupCheck({ app, ipcMain, session }, file) {
   const load = require('../window').createWindow();
   const wc = ctx.win.webContents;
   for (const event of ['preload-error', 'render-process-gone']) wc.on(event, () => app.exit(1));
-  wc.on('console-message', (_event, details) => {
-    if (details.level === 'error') app.exit(1);
+  wc.on('console-message', event => {
+    if (event.level === 'error') app.exit(1);
   });
   await Promise.all([boot, load]);
   await wc.executeJavaScript('new Promise(resolve => setTimeout(resolve, 0))');

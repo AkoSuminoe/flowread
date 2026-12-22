@@ -75,7 +75,7 @@ test('temporary bounds never persist across display changes', () => {
 });
 
 test('IPC and media permissions require the application frame and reject video', () => {
-  const { page } = require('../../main/context');
+  const page = require('node:url').pathToFileURL(require('node:path').join(require('../../main/context').ROOT, 'index.html')).href;
   const wc = ctx.win.webContents;
   wc.mainFrame = { url: page };
   const get = handlers.get('window:getBounds');
