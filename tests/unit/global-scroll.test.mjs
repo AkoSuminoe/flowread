@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 
 const require = createRequire(import.meta.url);
 const down = new Set(), sent = [], pressed = [], hooks = new Set();
-let callback, affinity = 0, refuses = false, crashed = false, visible = true, mark, installed = 0;
+let callback, affinity = 0, refuses = false, noHook = false, crashed = false, visible = true, mark, installed = 0;
 
 class Window extends EventEmitter {
   constructor() { super(); mark = this; }
@@ -25,7 +25,7 @@ class Window extends EventEmitter {
 const api = {
   GetAsyncKeyState: key => (down.has(key) ? -32768 : 0),
   keybd_event: key => pressed.push(key),
-  SetWindowsHookExW: () => { const id = ++installed; hooks.add(id); return id; },
+  SetWindowsHookExW: () => { if (noHook) return null; const id = ++installed; hooks.add(id); return id; },
   UnhookWindowsHookEx: id => hooks.delete(id),
   CallNextHookEx: () => 0,
   GetModuleHandleW: () => 1,
@@ -76,6 +76,9 @@ test('the hook exists only while the key is held, and a long hold renews it', { 
   pass(600);
   assert.equal(hooks.size, 1);
   assert.notEqual([...hooks][0], first);
+  noHook = true; pass(600);
+  assert.equal(hooks.size, 1, 'a hook that works stays until there is a new one');
+  noHook = false;
   down.clear();
   assert.equal(wheel(), false, 'normal at once, before the next check');
   pass(15);
@@ -116,6 +119,7 @@ test('the mark is shown only while Windows confirms that recordings leave it out
   down.clear(); pass(15);
   ctx.settings.scrollKey = 'off';
   scroll.start();
+  assert.equal(ctx.win.listenerCount('closed'), 0);
   down.add(ALT); pass(100);
   assert.equal(hooks.size, 0);
   scroll.stop();

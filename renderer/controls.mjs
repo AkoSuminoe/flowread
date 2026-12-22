@@ -287,8 +287,8 @@ function syncStatusDot() {
   const dot = $('dot');
   if (!dot) return;
   let dotState = 'off';
-  if (state.mode !== 'follow' && lastPlayback.pacing !== 'voice') {
-    dotState = lastAudioStatus; // Assist listens whatever the pacing is.
+  if (state.mode !== 'follow') {
+    dotState = lastAudioStatus; // Assist listens whatever the reader does.
   } else if (lastPlayback.pacing === 'scroll') {
     dotState = 'off';
   } else if (lastPlayback.pacing === 'timed') {

@@ -284,6 +284,14 @@ test('in scroll pacing a new layout brings the place back to the reading line, a
     events.resize();
     assert.deepEqual([root.scrollTop, doc.pointer], [top, 20]);
   }
+  root.scrollTop = 340;
+  events.wheel({ target: root });
+  events.scroll({ target: root });
+  manualScroll(400);
+  clock.step(16);
+  events.resize();
+  settle();
+  assert.equal(root.scrollTop, 120 + 10 * 34 + 10 - 500 * 0.26, 'a glide does not go on to its old place');
   root.scrollTop = 4500;
   events.wheel({ target: root });
   events.scroll({ target: root });

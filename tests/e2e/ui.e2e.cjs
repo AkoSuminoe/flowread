@@ -112,6 +112,12 @@ suite([
     await until(async () => await light() === 'live', 'the light in Assist');
     await t.command('toggle-mode');
     await until(async () => await light() === 'off', 'the light to go out');
+    await t.page.evaluate(async () => (await import('./renderer/follow.mjs')).setPacing('voice'));
+    await t.connected();
+    await t.command('play-pause');
+    await until(async () => await light() === 'paused', 'the light of a paused reader');
+    await t.command('toggle-mode');
+    await until(async () => await light() === 'live', 'the light in Assist while the reader is paused');
   }],
   ['the global wheel scrolls whatever is open', { script: Array.from({ length: 80 }, (_, i) => `Line ${i} of a long script.`).join('\n') }, async (t) => {
     const top = (sel) => t.page.evaluate((s) => document.querySelector(s).scrollTop, sel);

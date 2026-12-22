@@ -163,7 +163,6 @@ export function scheduleScroll(instant = false, explicit = false) {
   }
   if (instant && state.pacing === 'scroll') {
     // The layout changed and nothing else will bring your place back to the reading line.
-    if (glide) return;
     manualUntil = 0;
   } else if (isManual()) {
     manualPointer = doc.pointer;

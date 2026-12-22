@@ -24,7 +24,7 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 ## Events (`on(name, fn)` / `emit(name, data)` from `state.mjs`)
 | Event | Data | Emitted by |
 |---|---|---|
-| `pointer` | `{ pointer, prev, reason }`, reason: `speech resync timed manual undo load` | follow |
+| `pointer` | `{ pointer, prev, reason }`, reason: `speech resync timed scroll manual undo load` | follow |
 | `playback` | `{ status, pacing, countdown }`, status: `ready countdown running paused`; countdown: seconds left or 0 | follow/playback |
 | `tracking` | `{ status, canUndo }`, status: `following holding searching` | follow |
 | `audio` | `{ status, message? }`, status: `off connecting live error` | audio-session |
@@ -36,7 +36,7 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 ## `renderer/follow.mjs`
 The only module that changes `doc.pointer`.
 `handleTranscript(ev)`, `scriptLoaded({ restore })`, `jumpTo(i)`, `nudge(n)`, `restart()`, `prevSentence()`, `nextSentence()`, `undoJump()`, `togglePlay()`, `startCountdown()`, `setPacing('voice'|'timed'|'scroll')`, `setWpm(n)`, `getPlayback()`.
-- Voice pacing is `running` at launch, as in v1. Paused ignores speech. Timed pacing starts `ready` and needs no microphone.
+- Voice pacing is `running` at launch, as in v1. Paused ignores speech. Timed pacing starts `ready` and needs no microphone. Scroll pacing has nothing to play: the pointer follows your own scrolling.
 - Persists `position` as `{ hash, pointer }`; restored only when the script hash matches.
 
 ## `renderer/tracker.mjs` (pure)
@@ -62,7 +62,7 @@ Sends `command wheel <notches>` while the keys in `settings.scrollKey` are held.
 `chrome.status(msg, { info, ms })`, `chrome.renderChrome()`, `profiles.applyView()`, `profiles.switchProfile(name)`, `profiles.placeUnderCamera()`, `slides.computeSlides()`, `slides.updateSlideLabel()`, `slides.gotoSlide(n)`, `slides.slideStep(dir)`, `slides.onScriptChanged(isNew)`, `slides.enterMarking()/leaveMarking()`, `editor.enterEdit()/leaveEdit()`, `assistant.ask()/clearAssist()/scrollActive(dir)/onAssistTranscript(text, isFinal)`, `settings.openSettings()/closeSettings()/refreshMics()`, `shortcuts.refreshBindings()/ACTION_LABELS/bindInfo`, `controls.initControls()`, `controls.showJumpDigits(textOrNull)`, `controls.setWindowState({ ghost, opacity })`.
 
 ## New state fields (persisted by `applyView()` unless noted)
-`fontWeight` 300–700, `textOpacity` 0.3–1, `highlight` `sentence|line|word|off`, `pacing` `voice|timed` and `wpm` 60–260 (persisted by follow), `countdown` seconds 0–10 (0 = off).
+`fontWeight` 300–700, `textOpacity` 0.3–1, `highlight` `sentence|line|word|off`, `pacing` `voice|timed|scroll` and `wpm` 60–260 (persisted by follow), `countdown` seconds 0–10 (0 = off).
 
 ## IPC (exposed by `preload.js`)
 - `capture.get()/set(on)` resolve to and `capture:status` pushes CaptureStatus: `{ supported, enabled, state, affinity, message }`, state: `on off failed unsupported unverified`. `on` only when `GetWindowDisplayAffinity` returned `0x11`.

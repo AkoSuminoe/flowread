@@ -56,6 +56,7 @@ function turn(delta) {
 }
 
 function begin() {
+  if (!hook || !scrolled || !wanted()) return;
   // Releasing Alt on its own opens the menu bar of many apps. A key that does nothing prevents that.
   api.press(UNASSIGNED_KEY, 0, 0, 0);
   api.press(UNASSIGNED_KEY, 0, 2, 0);
@@ -76,8 +77,10 @@ function createMarker() {
   marker.loadURL('data:text/html,' + encodeURIComponent('<style>body{margin:0;overflow:hidden}svg{display:block}</style>' + svg)).catch(() => {});
   const mark = marker;
   const { dispose } = protection;
-  mark.once('closed', () => { clearInterval(mover); dispose(); marker = null; });
-  ctx.win.once('closed', () => { if (!mark.isDestroyed()) mark.destroy(); });
+  const { win } = ctx;
+  const close = () => mark.destroy();
+  win.once('closed', close);
+  mark.once('closed', () => { clearInterval(mover); dispose(); win.off('closed', close); marker = null; });
 }
 
 function hideMark() {
@@ -130,12 +133,12 @@ function watch() {
   } else if (!hook || Date.now() - hookedAt > RENEW_MS) {
     if (!marker) createMarker(); // Slow, so before the hook: the mouse waits while the hook's thread works.
     // Windows removes a hook without a word when this thread was once too busy, so a long hold renews it.
-    const old = hook;
-    hook = api.hook();
+    const next = api.hook();
     hookedAt = Date.now();
-    if (old) api.unhook(old);
-    problem = hook ? null : 'Windows did not allow FlowRead to use the wheel.';
-    if (!hook) hideMark();
+    problem = next || hook ? null : 'Windows did not allow FlowRead to use the wheel.';
+    if (!next) return;
+    if (hook) api.unhook(hook);
+    hook = next;
   }
 }
 
