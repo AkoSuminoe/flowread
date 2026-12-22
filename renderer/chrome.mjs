@@ -85,7 +85,8 @@ export function renderChrome() {
 
   $('panel').classList.toggle('solid-surface', inSettings || inEditor);
   $('topBar').classList.toggle('hidden-bar', inSettings || inEditor || state.marking);
-  $('progressBar').hidden = !inFollow;
+  $('progressBar').hidden = !inFollow || state.marking;
+  $('slideLabel').hidden = !inFollow;
 
   $('followControls').hidden = !inFollow;
   $('assistControls').hidden = !inAssist;

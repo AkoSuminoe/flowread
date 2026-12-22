@@ -23,16 +23,16 @@
   display: none;
 }
 
-/* Countdown overlay on the reading line */
+/* Countdown overlay centered in the stage */
 #countdownOverlay {
   position: absolute;
-  top: calc(var(--reading-ratio, 0.26) * 100%);
+  top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 6;
   pointer-events: none;
   font-family: var(--font-display);
-  font-size: clamp(44px, 18cqh, 92px);
+  font-size: clamp(36px, min(46cqh, 30cqw), 112px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -40,7 +40,11 @@
 }
 
 #readerStage.is-countdown #follow {
-  opacity: 0.22;
+  opacity: 0.06;
+}
+
+#readerStage.is-countdown > .vf-tick {
+  opacity: 0.25;
 }
 
 /* Reading scroll container — no gradients, blur, glow or shadows */
@@ -50,6 +54,7 @@
   display: none;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: none;
   --side: max(56px, calc((100% - var(--col)) / 2));
   padding-top: calc(var(--reading-ratio, 0.26) * 100cqh);
   padding-bottom: calc((1 - var(--reading-ratio, 0.26)) * 100cqh);
@@ -64,6 +69,10 @@
   transition: opacity 160ms ease;
 }
 
+#follow::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 360px) {
   #follow {
     --side: max(40px, calc((100% - var(--col)) / 2));
@@ -74,11 +83,47 @@
   display: block;
 }
 
-/* Background below 80%: crisp 1px dark text shadow for legibility */
+/* Background below 80%: brighter prose tones + crisp 1px dark edge over light, dark and busy surfaces */
+:root[data-low-bg="1"] #follow,
+:root[data-low-bg="1"] .preview-inner {
+  --text: #FFFFFF;
+  --upcoming: #E4E9F0;
+  --read: #B8C1CE;
+  --faint: #8E98A8;
+  --keyword: #F2DC9F;
+}
+
 :root[data-low-bg="1"] #follow .script-body,
 :root[data-low-bg="1"] #follow .slide-head,
+:root[data-low-bg="1"] #follow .empty-state,
+:root[data-low-bg="1"] #countdownOverlay,
+:root[data-low-bg="1"] .preview-inner,
 :root[data-low-bg="1"] #assist {
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.92);
+  text-shadow:
+    1px 0 0 rgba(0, 0, 0, 0.92),
+    -1px 0 0 rgba(0, 0, 0, 0.92),
+    0 1px 0 rgba(0, 0, 0, 0.95),
+    0 -1px 0 rgba(0, 0, 0, 0.88),
+    1px 1px 0 rgba(0, 0, 0, 0.8),
+    -1px 1px 0 rgba(0, 0, 0, 0.8);
+}
+
+:root[data-low-bg="1"] #follow .slide-head,
+:root[data-low-bg="1"] #follow .empty-state {
+  color: #DCE2EB;
+}
+
+:root[data-low-bg="1"] .vf-tick {
+  background: #5FC4C4;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.92);
+}
+
+:root[data-low-bg="1"] [data-highlight="sentence"] .w.cur,
+:root[data-low-bg="1"] [data-highlight="line"] .w.cur,
+:root[data-low-bg="1"] [data-highlight="word"] .w.cur {
+  box-shadow:
+    0 1px 0 0 rgba(0, 0, 0, 0.95),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.82);
 }
 
 .script-body {
@@ -119,6 +164,13 @@
 /* Keywords: weight 600 in keyword color, receding when read */
 .w.key {
   font-weight: 600;
+}
+
+.w.key:not(.read),
+[data-highlight] .w.key:not(.read),
+[data-read="none"] .w.key,
+[data-read="none"] .w.sent.key,
+[data-read="none"] .w.line-cur.key {
   color: var(--keyword);
 }
 

@@ -3,7 +3,7 @@ import { setIcon, icon } from './icons.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import * as follow from './follow.mjs';
 import { enterEdit } from './editor.mjs';
-import { openSettings, closeSettings } from './settings.mjs';
+import { openSettings, closeSettings, syncRangeFill, syncReadingControls } from './settings.mjs';
 import { ask, clearAssist } from './assistant.mjs';
 import { bindInfo, accelLabel } from './shortcuts.mjs';
 
@@ -92,21 +92,14 @@ export function createSelect(btn, { onChange } = {}) {
     }
   }
 
-  function setValue(next, fire = false) {
+  function setValue(next, fire = false, force = false) {
     const found = options.find((o) => o.value === next);
-    if (!found) {
-      if (options.length) {
-        value = options[0].value;
-        valEl.textContent = options[0].label;
-      } else {
-        value = '';
-        valEl.textContent = '';
-      }
-    } else {
-      value = found.value;
-      valEl.textContent = found.label;
-    }
-    renderOptions();
+    const nextVal = found ? found.value : (options.length ? options[0].value : '');
+    const nextLabel = found ? found.label : (options.length ? options[0].label : '');
+    const unchanged = !force && nextVal === value && valEl.textContent === nextLabel && list.childElementCount === options.length;
+    value = nextVal;
+    valEl.textContent = nextLabel;
+    if (!unchanged) renderOptions();
     if (fire && onChange) onChange(value);
   }
 
@@ -218,7 +211,7 @@ export function createSelect(btn, { onChange } = {}) {
     setOptions(nextOpts, selectedValue) {
       options = nextOpts.map((o) => ({ value: String(o.value), label: String(o.label) }));
       const target = selectedValue !== undefined ? String(selectedValue) : value;
-      setValue(target, false);
+      setValue(target, false, true);
     },
   };
 
@@ -422,7 +415,10 @@ export function setWindowState({ ghost, opacity }) {
     const pct = Math.round(clamped * 100);
     const range = $('setOpacity');
     const out = $('outOpacity');
-    if (range) range.value = String(pct);
+    if (range) {
+      range.value = String(pct);
+      syncRangeFill(range);
+    }
     if (out) out.textContent = `${pct}%`;
   }
 }
@@ -499,11 +495,13 @@ export function initControls(cfg) {
   $('btnSpeedDown').onclick = () => {
     follow.setWpm(state.wpm - 10);
     $('barSpeedVal').textContent = String(state.wpm);
+    syncReadingControls();
     status(`${state.wpm} words per minute`, { info: true, ms: 1200 });
   };
   $('btnSpeedUp').onclick = () => {
     follow.setWpm(state.wpm + 10);
     $('barSpeedVal').textContent = String(state.wpm);
+    syncReadingControls();
     status(`${state.wpm} words per minute`, { info: true, ms: 1200 });
   };
   $('btnGhost').onclick = () => api.ghost.set(true);
