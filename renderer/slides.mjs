@@ -148,6 +148,7 @@ export function slideStep(dir) {
 export function onScriptChanged(isNew) {
   const h = hash(state.script);
   const old = lastSlideSnapshot;
+  if (state.choice) { state.choice = false; renderChrome(); } // the question was about the previous script
 
   if (!doc.words.length && !doc.heads.length && state.script.trim()) {
     renderScript();

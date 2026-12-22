@@ -79,6 +79,15 @@ suite([
     await t.command('goto-slide', 1); await sleep(100);
     assert.equal(await t.pointer(), 8);
   }],
+  ['the slide question closes once a saved script has headings', { script: 'One two three four.', storage: { slides: 'null' } }, async (t) => {
+    const asking = () => t.page.locator('#choiceTitle').isVisible();
+    await t.until(asking, 'the slide question');
+    await t.command('toggle-edit'); await t.page.waitForSelector('#editor.active');
+    await t.page.fill('#scriptInput', '# Opening\nOne two three four.\n\n# Ending\nFive six seven eight.');
+    await t.page.click('#btnEditorSave'); await sleep(200);
+    assert.equal(await t.page.locator('#follow .w').count(), 8, 'script saved');
+    assert.equal(await asking(), false);
+  }],
   ['profile switching keeps each look', { script: SCRIPT }, async (t) => {
     const size = () => t.page.evaluate(() => getComputedStyle(document.querySelector('#follow .w')).fontSize);
     const sit = await size();
