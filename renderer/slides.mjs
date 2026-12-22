@@ -1,16 +1,48 @@
-import { $, store, state, doc } from './state.mjs';
+import { $, store, state, doc, on } from './state.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import { hash } from './script-parser.mjs';
-import { renderScript } from './reader-view.mjs';
+import { renderScript, wordBox } from './reader-view.mjs';
 import { jumpTo } from './follow.mjs';
 import { scheduleScroll } from './scroll-controller.mjs';
 import { leaveEdit } from './editor.mjs';
 
-function saveSlideInfo() { store.set('slides', JSON.stringify(doc.slideInfo)); }
+let lastSlideSnapshot = [];
+let activeRenameCancel = null;
+let marginRaf = 0;
+
+function saveSlideInfo() {
+  store.set('slides', JSON.stringify(doc.slideInfo));
+}
 
 export function paraStarts() {
-  // paragraphs that begin with words (header lines already break paragraphs)
   return [...new Set(doc.paras)].filter((w) => w < doc.words.length);
+}
+
+export function positionMarginBadges() {
+  const layer = $('slideMarginLayer');
+  if (!layer) return;
+  const badges = layer.querySelectorAll('.sbadge.margin-badge');
+  if (!badges.length) return;
+  let prevTop = -Infinity;
+  badges.forEach((b) => {
+    const si = +b.dataset.s;
+    const s = doc.slides[si];
+    if (!s) return;
+    const box = wordBox(s.w);
+    let top = box.top;
+    // Prevent vertical overlap if two marks land on the same visual line.
+    if (top < prevTop + 22) top = prevTop + 22;
+    b.style.top = Math.round(top) + 'px';
+    prevTop = top;
+  });
+}
+
+function schedulePositionBadges() {
+  if (marginRaf) return;
+  marginRaf = requestAnimationFrame(() => {
+    marginRaf = 0;
+    positionMarginBadges();
+  });
 }
 
 export function computeSlides() {
@@ -29,25 +61,49 @@ export function computeSlides() {
       .map((m) => ({ w: m.w, name: m.name || '' }));
   }
   doc.slides = list;
+
+  const marginLayer = $('slideMarginLayer');
   doc.slides.forEach((s, i) => {
     const head = doc.heads.find((h) => h.w === s.w);
     s.head = head || null;
     const b = document.createElement('span');
-    b.className = 'sbadge';
+    b.className = head ? 'sbadge head-badge' : 'sbadge margin-badge';
     b.dataset.s = String(i);
-    b.textContent = (head || !s.name) ? `S${i + 1}` : `S${i + 1} · ${s.name}`;
-    if (head) head.el.prepend(b);
-    else doc.words[s.w].el.before(b);
+    const label = (head || !s.name) ? `S${i + 1}` : `S${i + 1} · ${s.name}`;
+    b.textContent = label;
+    b.dataset.tip = s.name ? `Slide ${i + 1}: ${s.name}` : `Slide ${i + 1}`;
+    if (head && head.el) {
+      head.el.prepend(b);
+    } else if (marginLayer) {
+      marginLayer.appendChild(b);
+    }
   });
-  // headings that are not slide starts stay plain
+
+  // Snapshot slide anchors only when slideInfo matches the current script,
+  // so renderScript() before onScriptChanged() does not clobber the previous script's anchors.
+  if (doc.slideInfo && doc.slideInfo.hash === hash(state.script)) {
+    lastSlideSnapshot = doc.slides.map((s) => ({
+      w: s.w,
+      name: s.head ? '' : s.name,
+      head: !!s.head,
+      title: s.head ? s.head.title : null,
+      key: doc.words.slice(s.w, s.w + 4).map((x) => x.n).join(' '),
+    }));
+  }
+
+  lastCurBadge = -2;
   updateSlideLabel();
   updateSlideSummary();
+  schedulePositionBadges();
   scheduleScroll();
 }
 
 function currentSlide() {
   let idx = -1;
-  for (let i = 0; i < doc.slides.length; i++) { if (doc.slides[i].w <= doc.pointer) idx = i; else break; }
+  for (let i = 0; i < doc.slides.length; i++) {
+    if (doc.slides[i].w <= doc.pointer) idx = i;
+    else break;
+  }
   return idx;
 }
 
@@ -65,16 +121,25 @@ export function updateSlideLabel() {
 
 export function updateSlideSummary() {
   const mode = doc.slideInfo ? doc.slideInfo.mode : 'none';
-  const how = { auto: '# başlıklarından', para: 'paragraflardan', manual: 'elle işaretlendi', none: '' }[mode] || '';
-  $('slideSummary').textContent = doc.slides.length ? `${doc.slides.length} slayt (${how})` : 'Tanımlı değil';
+  const how = { auto: 'from # headings', para: 'from paragraphs', manual: 'marked manually', none: '' }[mode] || '';
+  const el = $('slideSummary');
+  if (!el) return;
+  const n = doc.slides.length;
+  el.textContent = n ? `${n} ${n === 1 ? 'slide' : 'slides'} (${how})` : 'None';
 }
 
 export function gotoSlide(n) {
-  if (!doc.slides.length) { status('Slayt tanımlı değil — Ayarlar (⚙) > Slaytları işaretle', { ms: 4000 }); return; }
+  if (!doc.slides.length) {
+    status('No slides defined — open Settings › Script to mark slides.', { ms: 4000 });
+    return;
+  }
   const s = doc.slides[n - 1];
-  if (!s) { status(`Slayt ${n} yok (toplam ${doc.slides.length})`, { ms: 2500 }); return; }
+  if (!s) {
+    status(`Slide ${n} does not exist (${doc.slides.length} total).`, { ms: 2500 });
+    return;
+  }
   jumpTo(s.w);
-  status(`Slayt ${n}${s.name ? ' · ' + s.name : ''}`, { info: true, ms: 1400 });
+  status(`Slide ${n}${s.name ? ' · ' + s.name : ''}`, { info: true, ms: 1400 });
 }
 
 export function slideStep(dir) {
@@ -85,58 +150,66 @@ export function slideStep(dir) {
   else gotoSlide(Math.max(idx, 1));
 }
 
-// ---------- slide setup after a script change ----------
-// isNew: loaded a different script (file / builtin / first run). Otherwise: edited in the editor.
+// Called after renderScript() + follow.scriptLoaded() when a script is loaded or edited.
 export function onScriptChanged(isNew) {
   const h = hash(state.script);
-  // Remember each slide start by its words (not its position), so marks survive edits.
-  const old = doc.slides.map((s) => ({
-    w: s.w, name: s.head ? '' : s.name, head: !!s.head, title: s.head ? s.head.title : null,
-    key: doc.words.slice(s.w, s.w + 4).map((x) => x.n).join(' '),
-  }));
+  const old = lastSlideSnapshot;
   const headBased = old.length > 0 && old.every((s) => s.head);
-  renderScript();
-  if (doc.slideInfo && doc.slideInfo.hash === h) { computeSlides(); return; }
+
+  if (!doc.words.length && !doc.heads.length && state.script.trim()) {
+    renderScript();
+  }
+  if (doc.slideInfo && doc.slideInfo.hash === h) {
+    computeSlides();
+    return;
+  }
+
   const hasHeads = doc.heads.some((x) => x.w < doc.words.length);
-  // Manual marks that just sat on the '#' headings: keep following the headings.
   if (!isNew && doc.slideInfo && doc.slideInfo.mode === 'manual' && !(headBased && hasHeads)) {
     let lost = 0;
-    let shift = 0; // how far the previous mark moved; the next one most likely moved the same
+    let shift = 0;
     const usedHeads = new Set();
     doc.slideInfo = {
       hash: h,
       mode: 'manual',
       marks: old.map((o) => {
         let best = -1;
-        // a mark on a '#' heading follows that heading (by its title)
         if (o.title !== null) {
           const hd = doc.heads.find((x) => x.title === o.title && !usedHeads.has(x) && x.w < doc.words.length);
           if (hd) { usedHeads.add(hd); best = hd.w; }
         }
-        if (best < 0) {
+        if (best < 0 && o.key) {
           const expect = o.w + shift;
           for (let i = 0; i < doc.words.length; i++) {
             if (doc.words.slice(i, i + 4).map((x) => x.n).join(' ') !== o.key) continue;
             if (best < 0 || Math.abs(i - expect) < Math.abs(best - expect)) best = i;
           }
         }
-        if (best < 0) { lost++; best = Math.max(0, Math.min(o.w + shift, doc.words.length - 1)); }
-        else shift = best - o.w;
+        if (best < 0) {
+          lost++;
+          best = Math.max(0, Math.min(o.w + shift, doc.words.length - 1));
+        } else {
+          shift = best - o.w;
+        }
         return { w: best, name: o.name };
       }),
     };
     saveSlideInfo();
     computeSlides();
-    if (lost) status(`Metin değişti — ${lost} slayt işaretinin yeri bulunamadı, kontrol et (Ayarlar > Slaytları işaretle)`, { ms: 7000 });
+    if (lost) {
+      status(`Script edited — ${lost} slide ${lost === 1 ? 'mark' : 'marks'} could not be matched. Check them in Settings › Script.`, { ms: 7000 });
+    }
     return;
   }
+
   if (hasHeads) {
     doc.slideInfo = { hash: h, mode: 'auto', marks: [] };
     saveSlideInfo();
     computeSlides();
-    status(`${doc.slides.length} slayt bulundu (# başlıklarından)`, { info: true, ms: 3500 });
+    status(`${doc.slides.length} ${doc.slides.length === 1 ? 'slide' : 'slides'} found from # headings`, { info: true, ms: 3000 });
     return;
   }
+
   doc.slideInfo = { hash: h, mode: 'none', marks: [] };
   saveSlideInfo();
   computeSlides();
@@ -146,30 +219,43 @@ export function onScriptChanged(isNew) {
 function openChoice() {
   const n = paraStarts().length;
   $('choiceText').textContent = n >= 2
-    ? `Bu metinde slayt işareti yok. ${n} paragraf buldum: her paragraf bir slayt olabilir, ya da başlangıçları kendin işaretleyebilirsin.`
-    : 'Bu metinde slayt işareti yok. Slayt başlangıçlarını kendin işaretleyebilirsin.';
+    ? `This script has no # slide headings. ${n} paragraphs were found — use each paragraph as a slide, or mark slide starts manually.`
+    : 'This script has no # slide headings. You can mark slide starts manually or continue without slides.';
   $('choicePara').disabled = n < 2;
-  $('choicePara').textContent = n >= 2 ? `Paragraflardan otomatik (${n} slayt)` : 'Paragraflardan otomatik';
+  $('choicePara').textContent = n >= 2 ? `Use paragraphs (${n} slides)` : 'Use paragraphs';
   state.choice = true;
   renderChrome();
 }
 
 export function setSlideMode(mode) {
-  doc.slideInfo = { hash: hash(state.script), mode, marks: mode === 'manual' && doc.slideInfo ? (doc.slideInfo.marks || []) : [] };
+  doc.slideInfo = {
+    hash: hash(state.script),
+    mode,
+    marks: mode === 'manual' && doc.slideInfo ? (doc.slideInfo.marks || []) : [],
+  };
   saveSlideInfo();
   computeSlides();
 }
 
-$('choicePara').onclick = () => { state.choice = false; setSlideMode('para'); renderChrome(); status(`${doc.slides.length} slayt tanımlandı`, { info: true, ms: 2500 }); };
+$('choicePara').onclick = () => {
+  state.choice = false;
+  setSlideMode('para');
+  renderChrome();
+  status(`${doc.slides.length} slides set from paragraphs`, { info: true, ms: 2500 });
+};
 $('choiceManual').onclick = () => { state.choice = false; enterMarking(); };
 $('choiceNone').onclick = () => { state.choice = false; setSlideMode('none'); renderChrome(); };
 
 // ---------- marking mode ----------
 export function enterMarking() {
-  if (!doc.words.length) { status('Önce bir metin yükle', { ms: 2500 }); return; }
+  if (!doc.words.length) {
+    status('Load or write a script first.', { ms: 2500 });
+    return;
+  }
   if (state.editing) leaveEdit();
   state.marking = true;
   renderChrome();
+  schedulePositionBadges();
 }
 
 export function leaveMarking() {
@@ -179,23 +265,39 @@ export function leaveMarking() {
   renderChrome();
   computeSlides();
   scheduleScroll(true);
-  status(doc.slides.length ? `${doc.slides.length} slayt kaydedildi` : 'Slayt işareti yok', { info: true, ms: 2500 });
+  status(
+    doc.slides.length
+      ? `${doc.slides.length} ${doc.slides.length === 1 ? 'slide' : 'slides'} saved`
+      : 'No slides marked',
+    { info: true, ms: 2500 }
+  );
 }
 
-// Switch to manual marks only when the user actually changes something, starting
-// from the slides that exist now (just opening marking mode keeps '#'-heading slides).
 function ensureManual() {
   if (doc.slideInfo && doc.slideInfo.mode === 'manual') return;
-  doc.slideInfo = { hash: hash(state.script), mode: 'manual', marks: doc.slides.map((s) => ({ w: s.w, name: s.head ? '' : s.name })) };
+  doc.slideInfo = {
+    hash: hash(state.script),
+    mode: 'manual',
+    marks: doc.slides.map((s) => ({ w: s.w, name: s.head ? '' : s.name })),
+  };
 }
 
 function toggleMark(wi) {
   ensureManual();
   const marks = doc.slideInfo.marks;
   const at = marks.findIndex((m) => m.w === wi);
-  if (at >= 0) marks.splice(at, 1); else marks.push({ w: wi, name: '' });
+  if (at >= 0) marks.splice(at, 1);
+  else marks.push({ w: wi, name: '' });
   saveSlideInfo();
   computeSlides();
+}
+
+export function isRenamingSlide() {
+  return !!activeRenameCancel;
+}
+
+export function cancelSlideRename() {
+  if (activeRenameCancel) activeRenameCancel();
 }
 
 function renameSlide(si, badge) {
@@ -203,14 +305,19 @@ function renameSlide(si, badge) {
   if (!s || badge.querySelector('input')) return;
   const input = document.createElement('input');
   input.value = s.name || '';
-  input.placeholder = 'slayt adı';
+  input.placeholder = 'Slide name';
+  input.setAttribute('aria-label', `Rename slide ${si + 1}`);
+  badge.classList.add('is-renaming');
   badge.textContent = `S${si + 1}`;
   badge.appendChild(input);
   input.focus();
+  input.select();
+
   let finished = false;
   const done = (save) => {
     if (finished) return;
     finished = true;
+    activeRenameCancel = null;
     if (save) {
       ensureManual();
       const m = doc.slideInfo.marks.find((x) => x.w === s.w);
@@ -219,10 +326,12 @@ function renameSlide(si, badge) {
     }
     computeSlides();
   };
+  activeRenameCancel = () => done(false);
+
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') done(true);
-    else if (e.key === 'Escape') done(false);
+    if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); done(false); }
   });
   input.addEventListener('blur', () => done(true), { once: true });
   input.addEventListener('click', (e) => e.stopPropagation());
@@ -235,8 +344,15 @@ $('follow').addEventListener('click', (e) => {
   const head = e.target.closest('.slide-head');
   const word = e.target.closest('.w');
   if (state.marking) {
-    if (badge) { toggleMark(doc.slides[+badge.dataset.s].w); return; }
-    if (word) toggleMark(+word.dataset.i);
+    if (badge) {
+      const s = doc.slides[+badge.dataset.s];
+      if (s) toggleMark(s.w);
+      return;
+    }
+    if (word) {
+      const wi = typeof word._wi === 'number' ? word._wi : +word.dataset.i;
+      if (Number.isInteger(wi)) toggleMark(wi);
+    }
     return;
   }
   if (badge) { gotoSlide(+badge.dataset.s + 1); return; }
@@ -245,12 +361,22 @@ $('follow').addEventListener('click', (e) => {
     if (h && h.w < doc.words.length) jumpTo(h.w);
     return;
   }
-  if (word) { jumpTo(+word.dataset.i); status('Buradan devam', { info: true, ms: 1200 }); }
+  if (word) {
+    const wi = typeof word._wi === 'number' ? word._wi : +word.dataset.i;
+    if (Number.isInteger(wi)) {
+      jumpTo(wi);
+      status('Resumed from here', { info: true, ms: 1200 });
+    }
+  }
 });
 
 $('follow').addEventListener('contextmenu', (e) => {
   const badge = e.target.closest('.sbadge');
   if (!badge || !state.marking) return;
   e.preventDefault();
+  e.stopPropagation();
   renameSlide(+badge.dataset.s, badge);
 });
+
+on('view', schedulePositionBadges);
+window.addEventListener('resize', schedulePositionBadges);

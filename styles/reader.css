@@ -1,0 +1,283 @@
+/* Viewfinder ticks marking the fixed reading line */
+.vf-tick {
+  position: absolute;
+  top: calc(var(--reading-ratio, 0.26) * 100%);
+  transform: translateY(-50%);
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.vf-tick-left {
+  left: 6px;
+}
+
+.vf-tick-right {
+  right: 6px;
+}
+
+[data-ticks="off"] > .vf-tick {
+  display: none;
+}
+
+/* Countdown overlay on the reading line */
+#countdownOverlay {
+  position: absolute;
+  top: calc(var(--reading-ratio, 0.26) * 100%);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: clamp(44px, 18cqh, 92px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--accent);
+}
+
+#readerStage.is-countdown #follow {
+  opacity: 0.22;
+}
+
+/* Reading scroll container — no gradients, blur, glow or shadows */
+#follow {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  --side: max(56px, calc((100% - var(--col)) / 2));
+  padding-top: calc(var(--reading-ratio, 0.26) * 100cqh);
+  padding-bottom: calc((1 - var(--reading-ratio, 0.26)) * 100cqh);
+  padding-left: var(--side);
+  padding-right: var(--side);
+  font-family: var(--font-display);
+  font-size: var(--fs);
+  font-weight: var(--fw);
+  line-height: var(--lh);
+  color: var(--upcoming);
+  word-wrap: break-word;
+  transition: opacity 160ms ease;
+}
+
+@media (max-width: 360px) {
+  #follow {
+    --side: max(40px, calc((100% - var(--col)) / 2));
+  }
+}
+
+#follow.active {
+  display: block;
+}
+
+/* Background below 80%: crisp 1px dark text shadow for legibility */
+:root[data-low-bg="1"] #follow .script-body,
+:root[data-low-bg="1"] #follow .slide-head,
+:root[data-low-bg="1"] #assist {
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.92);
+}
+
+.script-body {
+  opacity: var(--text-opacity, 1);
+}
+
+.sline {
+  margin: 0;
+}
+
+.sblank {
+  height: 0.75em;
+}
+
+/* Word styling and highlight modes */
+.w {
+  color: var(--upcoming);
+  padding-bottom: 1px;
+  border-bottom: 2px solid transparent;
+  transition: color 160ms ease, border-bottom-color 160ms ease, opacity 160ms ease;
+}
+
+/* Highlight: sentence (default) */
+[data-highlight="sentence"] .w.sent {
+  color: var(--text);
+}
+
+/* Highlight: line */
+[data-highlight="line"] .w.line-cur {
+  color: var(--text);
+}
+
+/* Highlight: off — all unread prose uses primary text color */
+[data-highlight="off"] .w {
+  color: var(--text);
+}
+
+/* Keywords: weight 600 in keyword color, receding when read */
+.w.key {
+  font-weight: 600;
+  color: var(--keyword);
+}
+
+/* Read text recession */
+[data-read="dim"] .w.read {
+  color: var(--read);
+}
+
+[data-read="faint"] .w.read {
+  color: var(--faint);
+}
+
+[data-read="hide"] .w.read {
+  color: var(--faint);
+  opacity: 0.06;
+}
+
+/* Current word: thin 2px accent underline (except when highlight is off) */
+.w.cur {
+  color: var(--text);
+  opacity: 1;
+}
+
+[data-highlight="sentence"] .w.cur,
+[data-highlight="line"] .w.cur,
+[data-highlight="word"] .w.cur {
+  border-bottom-color: var(--accent);
+}
+
+.w.key.cur {
+  color: var(--keyword);
+}
+
+/* Marking mode interaction */
+#follow:not(.marking) .w {
+  cursor: pointer;
+}
+
+#follow.marking .w {
+  cursor: crosshair;
+}
+
+#follow.marking .w:hover {
+  border-bottom-color: var(--accent);
+}
+
+/* Empty state */
+#follow .empty-state {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 38ch;
+}
+
+/* Heading divider (slide starts at '#' lines) */
+.slide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1.1em 0 0.35em;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.slide-head:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.slide-head-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Left-margin slide badge layer — never shifts inline prose */
+#slideMarginLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.sbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.sbadge:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.sbadge.cur {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
+
+.sbadge.margin-badge {
+  position: absolute;
+  right: calc(100% - var(--side) + 10px);
+  max-width: calc(var(--side) - 18px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateY(2px);
+}
+
+.sbadge.is-renaming {
+  overflow: visible;
+  max-width: none;
+  right: auto;
+  left: 16px;
+  z-index: 12;
+  height: 24px;
+  background: var(--raised);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.sbadge input {
+  width: 148px;
+  height: 18px;
+  padding: 0 6px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--input);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 12px;
+  outline: none;
+}

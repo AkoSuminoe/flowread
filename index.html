@@ -1,119 +1,399 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:">
-<title>Presenter Notes</title>
+<title>FlowRead</title>
+<link rel="stylesheet" href="styles/tokens.css">
 <link rel="stylesheet" href="styles/app.css">
+<link rel="stylesheet" href="styles/reader.css">
+<link rel="stylesheet" href="styles/panels.css">
 </head>
 <body>
 <div id="panel">
-  <div id="bar">
-    <div class="left">
-      <span id="dot" class="dot"></span>
-      <span id="modeLabel">TAKİP</span>
-      <span>·</span>
-      <span id="sourceLabel">MİK</span>
-      <span id="slideLabel"></span>
+  <div id="progressBar" aria-hidden="true"><div id="progressFill"></div></div>
+
+  <header id="topBar" aria-label="Teleprompter controls">
+    <div class="bar-left">
+      <span id="dot" class="dot" aria-hidden="true"></span>
+      <span id="slideLabel" aria-live="off"></span>
       <span id="jumpBadge" class="badge"></span>
-      <span id="editBadge" class="badge">DÜZENLE</span>
-      <span id="ghostBadge" class="badge">GHOST</span>
-      <span id="profileBadge" class="badge"></span>
+      <span id="assistBadge" class="badge">Assist</span>
     </div>
-    <div class="right">
-      <span id="hint"></span>
-      <button id="gear" title="Ayarlar">⚙</button>
+    <div class="bar-drag" aria-hidden="true"></div>
+    <div class="bar-controls" id="followControls">
+      <button type="button" class="icon-btn" id="btnPlayPause" aria-label="Pause" data-tip="Pause"></button>
+      <button type="button" class="icon-btn" id="btnPrevSent" aria-label="Previous sentence" data-tip="Previous sentence"></button>
+      <button type="button" class="icon-btn bar-wide-only" id="btnUndoJump" aria-label="Undo jump" data-tip="Undo jump" hidden></button>
+      <button type="button" class="icon-btn bar-wide-only" id="btnRestart" aria-label="Restart from beginning" data-tip="Restart"></button>
+      <button type="button" class="icon-btn bar-wide-only" id="btnCountdown" aria-label="Start countdown" data-tip="Start countdown"></button>
+      <div class="bar-sep bar-wide-only" aria-hidden="true"></div>
+      <button type="button" class="pill-btn bar-wide-only" id="btnPacing" aria-label="Switch pacing mode" data-tip="Switch between voice and timed pacing">
+        <span class="pill-ico" aria-hidden="true"></span>
+        <span class="pill-lbl">Voice</span>
+      </button>
+      <div class="speed-ctl bar-wide-only" id="barSpeed" hidden>
+        <button type="button" class="icon-btn compact" id="btnSpeedDown" aria-label="Decrease speed" data-tip="Slower (−10 wpm)"></button>
+        <span class="speed-val" id="barSpeedVal">140</span>
+        <button type="button" class="icon-btn compact" id="btnSpeedUp" aria-label="Increase speed" data-tip="Faster (+10 wpm)"></button>
+      </div>
+      <div class="bar-sep bar-wide-only" aria-hidden="true"></div>
+      <button type="button" class="icon-btn" id="btnGhost" aria-label="Enable click-through" data-tip="Click-through"></button>
+      <button type="button" class="icon-btn bar-wide-only" id="btnEditBar" aria-label="Edit script" data-tip="Edit script"></button>
+      <button type="button" class="icon-btn" id="gear" aria-label="Open settings" data-tip="Settings"></button>
     </div>
+    <div class="bar-controls" id="assistControls" hidden>
+      <button type="button" class="pill-btn" id="btnAssistAsk" aria-label="Ask Claude" data-tip="Send recent transcript to Claude">Ask</button>
+      <button type="button" class="icon-btn bar-wide-only" id="btnAssistClear" aria-label="Clear transcript" data-tip="Clear transcript"></button>
+      <button type="button" class="pill-btn bar-wide-only" id="btnAssistFollow" aria-label="Return to script" data-tip="Switch to teleprompter">Script</button>
+      <button type="button" class="icon-btn" id="btnGhostAssist" aria-label="Enable click-through" data-tip="Click-through"></button>
+      <button type="button" class="icon-btn" id="btnSettingsAssist" aria-label="Open settings" data-tip="Settings"></button>
+    </div>
+  </header>
+
+  <button type="button" id="ghostExit" hidden>Click-through</button>
+
+  <div id="markBar" role="region" aria-label="Slide marking mode">
+    <span class="mark-copy"><strong>Slide marking:</strong> click a word to mark a slide · click a badge to remove · right-click a badge to rename</span>
+    <button type="button" class="btn primary small" id="markDone">Done (Esc)</button>
   </div>
-  <div id="status"></div>
-  <div id="markBar">
-    <span><b>Slayt işaretleme:</b> kelimeye tıkla = slayt burada başlar · rozete tıkla = sil · rozete sağ tık = isim ver</span>
-    <button class="btn primary small" id="markDone">Bitti (Esc)</button>
+
+  <div id="readerStage" class="view-stage" data-ticks="on">
+    <div class="vf-tick vf-tick-left" aria-hidden="true"></div>
+    <div class="vf-tick vf-tick-right" aria-hidden="true"></div>
+    <div id="countdownOverlay" aria-live="assertive" aria-atomic="true" hidden></div>
+    <main id="follow" class="view" data-read="dim" data-highlight="sentence" tabindex="-1"></main>
   </div>
 
-  <div id="follow" class="view" data-read="dim"></div>
-  <div id="editor" class="view">
-    <textarea id="scriptInput" spellcheck="false"
-      placeholder="Konuşma metnini buraya yapıştır.&#10;&#10;# ile başlayan satır = slayt başlığı (örn. # 3 · Literature)&#10;**kelime** = vurgulu anahtar kelime&#10;&#10;Kaydetmek için düzenleme kısayoluna tekrar bas ya da Esc."></textarea>
-  </div>
-  <div id="assist" class="view">
-    <div id="transcript"><div class="hint" id="transcriptHint">Dinleniyor… “?” ile biten sorular otomatik olarak Claude'a gönderilir.</div><span class="interim" id="interim"></span></div>
-    <div id="answer"></div>
-  </div>
+  <section id="editor" class="view" aria-label="Script editor">
+    <div class="editor-head">
+      <div class="editor-meta">
+        <span id="editorStats" class="mono">0 words</span>
+      </div>
+      <div class="editor-drag" aria-hidden="true"></div>
+      <div class="editor-actions">
+        <button type="button" class="btn" id="btnEditorOpen">Open file</button>
+        <button type="button" class="btn" id="btnEditorCancel">Cancel</button>
+        <button type="button" class="btn primary" id="btnEditorSave">Save</button>
+      </div>
+    </div>
+    <textarea id="scriptInput" spellcheck="false" aria-label="Script text"
+      placeholder="Paste or write your script here, or open a file above."></textarea>
+    <div class="editor-foot">
+      <span><code>#</code> heading starts a slide</span>
+      <span class="dot-sep" aria-hidden="true">·</span>
+      <span><code>**word**</code> highlights a keyword</span>
+      <span class="dot-sep" aria-hidden="true">·</span>
+      <span><kbd class="inline-kbd">Esc</kbd> saves and closes</span>
+    </div>
+  </section>
 
-  <div id="settings" class="view">
-    <div id="tabs">
-      <button class="tab" data-tab="view">Görünüm</button>
-      <button class="tab" data-tab="screen">Ekran &amp; Ses</button>
-      <button class="tab" data-tab="script">Metin &amp; Slaytlar</button>
-      <button class="tab" data-tab="keys">Kısayollar</button>
-      <span class="spacer"></span>
-      <button class="btn primary small" id="setClose">Kapat (Esc)</button>
+  <section id="assist" class="view" aria-label="Live assist">
+    <div id="transcript">
+      <div class="empty-state" id="transcriptHint">Listening for speech. Questions ending with “?” are sent to Claude automatically, or choose Ask above.</div>
+      <div id="transcriptLines"></div>
+      <div class="interim" id="interim"></div>
+    </div>
+    <div id="answerWrap" hidden>
+      <div class="answer-label">Claude</div>
+      <div id="answer" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="settings" class="view" aria-label="Settings">
+    <div class="settings-head">
+      <div class="brand-wrap">
+        <span class="brand-mark">FlowRead</span>
+        <span id="appVersion" class="brand-ver mono"></span>
+      </div>
+      <div class="settings-drag" aria-hidden="true"></div>
+      <button type="button" class="btn primary small" id="setClose">Done (Esc)</button>
     </div>
 
-    <div class="pane" data-pane="view">
-      <div class="field"><span>Profil</span><span class="ctl"><span class="seg"><button id="profSit">Oturarak</button><button id="profStand">Ayakta</button></span></span></div>
-      <p class="note">Masayı kaldırınca tek tuşla geç. Her profil kendi yazı boyutunu, satır uzunluğunu, okuma satırını ve pencere konumunu hatırlar; profil açıkken yaptığın değişiklikler o profile kaydedilir.</p>
-      <div class="field"><span>Yazı boyutu</span><span class="ctl"><input type="range" id="setFont" min="12" max="64" step="1"><output id="outFont"></output></span></div>
-      <div class="field"><span>Satır uzunluğu</span><span class="ctl"><input type="range" id="setCol" min="20" max="80" step="1"><output id="outCol"></output></span></div>
-      <div class="field"><span>Satır aralığı</span><span class="ctl"><input type="range" id="setLh" min="1.2" max="2.4" step="0.05"><output id="outLh"></output></span></div>
-      <div class="field"><span>Okunan metin</span><span class="ctl"><select id="setRead">
-        <option value="dim">Soluk yeşil</option>
-        <option value="faint">Çok soluk</option>
-        <option value="hide">Gizle (neredeyse görünmez)</option>
-        <option value="none">Değişmesin</option>
-      </select></span></div>
-      <div class="field"><span>Okuduğun satırın konumu</span><span class="ctl"><select id="setFocus">
-        <option value="top">En üst (kameraya en yakın)</option>
-        <option value="upper">Üstte</option>
-        <option value="center">Ortada</option>
-      </select></span></div>
-      <div class="field"><span>Satır şeridi</span><span class="ctl"><select id="setMarker">
-        <option value="on">Açık</option>
-        <option value="off">Kapalı</option>
-      </select></span></div>
-      <div class="field"><span>Opaklık</span><span class="ctl"><input type="range" id="setOpacity" min="20" max="100" step="2"><output id="outOpacity"></output></span></div>
+    <div id="tabs" role="tablist" aria-label="Settings sections">
+      <button type="button" class="tab" role="tab" id="tab-appearance" data-tab="appearance" aria-controls="pane-appearance" aria-selected="true">Appearance</button>
+      <button type="button" class="tab" role="tab" id="tab-reading" data-tab="reading" aria-controls="pane-reading" aria-selected="false" tabindex="-1">Reading</button>
+      <button type="button" class="tab" role="tab" id="tab-screen" data-tab="screen" aria-controls="pane-screen" aria-selected="false" tabindex="-1">Screen &amp; audio</button>
+      <button type="button" class="tab" role="tab" id="tab-script" data-tab="script" aria-controls="pane-script" aria-selected="false" tabindex="-1">Script</button>
+      <button type="button" class="tab" role="tab" id="tab-keys" data-tab="keys" aria-controls="pane-keys" aria-selected="false" tabindex="-1">Shortcuts</button>
     </div>
 
-    <div class="pane" data-pane="screen">
-      <div class="field"><span>Pencere hangi monitörde</span><span class="ctl"><select id="setDisplay"></select></span></div>
-      <div class="field"><span>Kamera</span><span class="ctl"><button class="btn primary" id="btnUnderCam">Kameranın hemen altına yerleştir</button></span></div>
-      <p class="note">Pencereyi ekranın en üst ortasına, satır uzunluğuna göre dar bir şerit olarak koyar. Gözün kameraya yakın kalır.</p>
-      <div class="field"><span>Dinlenecek kaynak</span><span class="ctl"><select id="setMic"></select></span></div>
-      <p class="note">Teleprompter için mikrofonunu seç. “Sistem sesi” bilgisayarın çaldığı her şeyi dinler (Teams'te karşı tarafı duymak için).</p>
+    <div class="pane" role="tabpanel" id="pane-appearance" data-pane="appearance" aria-labelledby="tab-appearance">
+      <div class="preview-band" id="appearancePreview" data-ticks="on" aria-label="Live reading preview">
+        <div class="vf-tick vf-tick-left" aria-hidden="true"></div>
+        <div class="vf-tick vf-tick-right" aria-hidden="true"></div>
+        <div class="preview-inner" id="previewInner" data-read="dim" data-highlight="sentence">
+          <span class="w read">Good</span> <span class="w read">morning</span> <span class="w read">everyone.</span>
+          <span class="w sent line-cur read">Today</span> <span class="w sent line-cur cur">we</span> <span class="w sent line-cur">walk</span> <span class="w sent line-cur">through</span> <span class="w sent line-cur key">key</span> <span class="w sent line-cur">results.</span>
+          <span class="w">Next,</span> <span class="w">we</span> <span class="w">review</span> <span class="w">the</span> <span class="w">plan.</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <span class="field-lbl" id="lblProfile">Profile</span>
+          <div class="ctl">
+            <div class="seg" role="group" aria-labelledby="lblProfile">
+              <button type="button" id="profSit" aria-pressed="false">Sitting</button>
+              <button type="button" id="profStand" aria-pressed="false">Standing</button>
+            </div>
+          </div>
+        </div>
+        <p class="note">Each profile remembers its typography, reading line and window position.</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setFont">Font size</label>
+          <div class="ctl"><input type="range" id="setFont" min="12" max="64" step="1"><output id="outFont" for="setFont"></output></div>
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="setWeight">Weight</label>
+          <div class="ctl"><input type="range" id="setWeight" min="300" max="700" step="100"><output id="outWeight" for="setWeight"></output></div>
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="setLh">Line spacing</label>
+          <div class="ctl"><input type="range" id="setLh" min="1.2" max="2.4" step="0.05"><output id="outLh" for="setLh"></output></div>
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="setCol">Line length</label>
+          <div class="ctl"><input type="range" id="setCol" min="20" max="80" step="1"><output id="outCol" for="setCol"></output></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setTextOpacity">Text opacity</label>
+          <div class="ctl"><input type="range" id="setTextOpacity" min="30" max="100" step="5"><output id="outTextOpacity" for="setTextOpacity"></output></div>
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="setOpacity">Background opacity</label>
+          <div class="ctl"><input type="range" id="setOpacity" min="20" max="100" step="2"><output id="outOpacity" for="setOpacity"></output></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setHighlight" id="lblHighlight">Highlight</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setHighlight" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setHighlight-list" aria-labelledby="lblHighlight setHighlight">
+                <span class="cselect-val">Sentence</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setHighlight-list" role="listbox" tabindex="-1" hidden>
+                <li class="cselect-opt" role="option" data-value="sentence">Sentence</li>
+                <li class="cselect-opt" role="option" data-value="line">Line</li>
+                <li class="cselect-opt" role="option" data-value="word">Word</li>
+                <li class="cselect-opt" role="option" data-value="off">Off</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-lbl" for="setRead" id="lblRead">Read text</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setRead" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setRead-list" aria-labelledby="lblRead setRead">
+                <span class="cselect-val">Dim</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setRead-list" role="listbox" tabindex="-1" hidden>
+                <li class="cselect-opt" role="option" data-value="dim">Dim</li>
+                <li class="cselect-opt" role="option" data-value="faint">Faint</li>
+                <li class="cselect-opt" role="option" data-value="hide">Hide</li>
+                <li class="cselect-opt" role="option" data-value="none">Unchanged</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-lbl" for="setFocus" id="lblFocus">Reading line position</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setFocus" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setFocus-list" aria-labelledby="lblFocus setFocus">
+                <span class="cselect-val">Upper</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setFocus-list" role="listbox" tabindex="-1" hidden>
+                <li class="cselect-opt" role="option" data-value="top">Top (nearest camera)</li>
+                <li class="cselect-opt" role="option" data-value="upper">Upper</li>
+                <li class="cselect-opt" role="option" data-value="center">Center</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-lbl" for="setMarker">Line ticks</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setMarker" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outMarker">On</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="pane" data-pane="script">
-      <div class="field"><span>Metin</span><span class="ctl btnrow">
-        <button class="btn" id="btnBuiltin">Hazır wattscale metni</button>
-        <button class="btn" id="btnOpen">Dosyadan yükle</button>
-        <button class="btn" id="btnEdit">Düzenle / yapıştır</button>
-      </span></div>
-      <div class="field"><span>Slaytlar</span><span class="ctl" id="slideSummary"></span></div>
-      <div class="field"><span></span><span class="ctl btnrow">
-        <button class="btn primary" id="btnMark">Slaytları işaretle</button>
-        <button class="btn" id="btnAuto">Otomatik bul</button>
-        <button class="btn" id="btnNoSlides">Kaldır</button>
-      </span></div>
-      <p class="note">Doğaçlama yaptığında takip olduğu yerde bekler. Bir slayta dönünce “Slayt numarasıyla atla” kısayoluna bas ve numarayı yaz (örn. 7). Metinde bir kelimeye tıklayarak da “buradan devam” diyebilirsin.</p>
+    <div class="pane" role="tabpanel" id="pane-reading" data-pane="reading" aria-labelledby="tab-reading" hidden>
+      <div class="group">
+        <div class="field">
+          <span class="field-lbl" id="lblPacing">Pacing</span>
+          <div class="ctl">
+            <div class="seg" role="group" aria-labelledby="lblPacing">
+              <button type="button" id="setPacingVoice" aria-pressed="true">Voice</button>
+              <button type="button" id="setPacingTimed" aria-pressed="false">Timed</button>
+            </div>
+          </div>
+        </div>
+        <p class="note">Voice follows your speech in real time. Timed scrolls steadily at your chosen speed and needs no microphone.</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setWpm">Timed speed</label>
+          <div class="ctl"><input type="range" id="setWpm" min="60" max="260" step="5"><output id="outWpm" for="setWpm"></output></div>
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="setCountdown">Countdown</label>
+          <div class="ctl"><input type="range" id="setCountdown" min="0" max="10" step="1"><output id="outCountdown" for="setCountdown"></output></div>
+        </div>
+        <p class="note">Set countdown to 0 to turn it off.</p>
+      </div>
     </div>
 
-    <div class="pane" data-pane="keys">
+    <div class="pane" role="tabpanel" id="pane-screen" data-pane="screen" aria-labelledby="tab-screen" hidden>
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setCapture">Hide from Screen Capture</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setCapture" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outCapture">On</span>
+            </button>
+          </div>
+        </div>
+        <p class="note capture-status" id="captureStatusText">Checking screen capture protection…</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setDisplay" id="lblDisplay">Monitor</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setDisplay" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setDisplay-list" aria-labelledby="lblDisplay setDisplay">
+                <span class="cselect-val">Primary display</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setDisplay-list" role="listbox" tabindex="-1" hidden></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-lbl">Camera alignment</span>
+          <div class="ctl"><button type="button" class="btn" id="btnUnderCam">Place under camera</button></div>
+        </div>
+        <p class="note">Positions the window as a narrow strip at the top center of the monitor so your eyes stay close to the lens.</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="setMic" id="lblMic">Audio source</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setMic" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setMic-list" aria-labelledby="lblMic setMic">
+                <span class="cselect-val">Default microphone</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setMic-list" role="listbox" tabindex="-1" hidden></ul>
+            </div>
+          </div>
+        </div>
+        <p class="note">Use your microphone for voice tracking, or system audio to transcribe meeting participants in Assist mode.</p>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <label class="field-lbl" for="keyDeepgram">Deepgram API key</label>
+          <div class="ctl key-ctl">
+            <input type="password" class="text-input" id="keyDeepgram" autocomplete="off" spellcheck="false" placeholder="Enter key">
+            <button type="button" class="btn" id="btnSaveDeepgram">Save</button>
+            <button type="button" class="btn" id="btnRemoveDeepgram">Remove</button>
+          </div>
+        </div>
+        <p class="note key-src" id="srcDeepgram">Not set</p>
+
+        <div class="field">
+          <label class="field-lbl" for="keyAnthropic">Anthropic API key</label>
+          <div class="ctl key-ctl">
+            <input type="password" class="text-input" id="keyAnthropic" autocomplete="off" spellcheck="false" placeholder="Enter key">
+            <button type="button" class="btn" id="btnSaveAnthropic">Save</button>
+            <button type="button" class="btn" id="btnRemoveAnthropic">Remove</button>
+          </div>
+        </div>
+        <p class="note key-src" id="srcAnthropic">Not set</p>
+        <p class="note" id="keyEncryptNote" hidden></p>
+      </div>
+    </div>
+
+    <div class="pane" role="tabpanel" id="pane-script" data-pane="script" aria-labelledby="tab-script" hidden>
+      <div class="group">
+        <div class="field">
+          <span class="field-lbl">Script</span>
+          <div class="ctl btnrow">
+            <button type="button" class="btn primary" id="btnOpen">Open file</button>
+            <button type="button" class="btn" id="btnBuiltin">Load sample</button>
+            <button type="button" class="btn" id="btnEdit">Edit script</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="field">
+          <span class="field-lbl">Slides</span>
+          <div class="ctl"><span id="slideSummary">None</span></div>
+        </div>
+        <div class="field">
+          <span class="field-lbl"></span>
+          <div class="ctl btnrow">
+            <button type="button" class="btn primary" id="btnMark">Mark slides</button>
+            <button type="button" class="btn" id="btnAuto">Auto-detect</button>
+            <button type="button" class="btn" id="btnNoSlides">Clear slides</button>
+          </div>
+        </div>
+        <p class="note">If you improvise, tracking holds its place. Click any word to resume there, or use the slide jump shortcut and type a slide number.</p>
+      </div>
+    </div>
+
+    <div class="pane" role="tabpanel" id="pane-keys" data-pane="keys" aria-labelledby="tab-keys" hidden>
       <p class="note" id="bindNote"></p>
       <div id="bindList"></div>
-      <div class="btnrow" style="margin-top:10px"><button class="btn" id="bindResetAll">Tümünü varsayılana döndür</button></div>
+      <div class="group keys-foot">
+        <button type="button" class="btn" id="bindResetAll">Reset all to defaults</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="choice" role="dialog" aria-modal="false" aria-labelledby="choiceTitle">
+    <h4 id="choiceTitle">How would you like to split slides?</h4>
+    <p id="choiceText">This script has no slide headings.</p>
+    <div class="btnrow">
+      <button type="button" class="btn primary" id="choicePara">Use paragraphs</button>
+      <button type="button" class="btn" id="choiceManual">Mark manually</button>
+      <button type="button" class="btn" id="choiceNone">Continue without slides</button>
     </div>
   </div>
 
-  <div id="choice">
-    <h4>Slaytları nasıl belirleyelim?</h4>
-    <p id="choiceText">Bu metinde slayt işareti yok.</p>
-    <div class="row">
-      <button class="btn primary" id="choicePara">Paragraflardan otomatik</button>
-      <button class="btn" id="choiceManual">Kendim işaretleyeceğim</button>
-      <button class="btn" id="choiceNone">Slaytsız devam</button>
-    </div>
+  <div id="statusArea" aria-hidden="false">
+    <div id="captureWarn" class="pill warn-pill" role="alert" hidden></div>
+    <div id="status" class="pill" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
+
+  <div id="tooltip" role="tooltip" hidden></div>
 </div>
 
 <script type="module" src="./renderer/boot.mjs"></script>
