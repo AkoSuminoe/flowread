@@ -114,6 +114,11 @@ export function clearAssist() {
 export function scrollActive(dir) {
   const step = 90 * dir;
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (state.whatsNew) {
+    const body = $('whatsNewBody');
+    if (body) body.scrollBy({ top: step, behavior });
+    return;
+  }
   if (state.panel === 'settings') {
     const pn = document.querySelector('#settings .pane:not([hidden])');
     if (pn) pn.scrollBy({ top: step, behavior });

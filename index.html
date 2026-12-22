@@ -116,6 +116,7 @@
       <button type="button" class="tab" role="tab" id="tab-screen" data-tab="screen" aria-controls="pane-screen" aria-selected="false" tabindex="-1">Screen &amp; audio</button>
       <button type="button" class="tab" role="tab" id="tab-script" data-tab="script" aria-controls="pane-script" aria-selected="false" tabindex="-1">Script</button>
       <button type="button" class="tab" role="tab" id="tab-keys" data-tab="keys" aria-controls="pane-keys" aria-selected="false" tabindex="-1">Shortcuts</button>
+      <button type="button" class="tab" role="tab" id="tab-updates" data-tab="updates" aria-controls="pane-updates" aria-selected="false" tabindex="-1">Updates</button>
     </div>
 
     <div class="pane" role="tabpanel" id="pane-appearance" data-pane="appearance" aria-labelledby="tab-appearance">
@@ -376,6 +377,115 @@
         <button type="button" class="btn" id="bindResetAll">Reset all to defaults</button>
       </div>
     </div>
+
+    <div class="pane" role="tabpanel" id="pane-updates" data-pane="updates" aria-labelledby="tab-updates" hidden>
+      <div class="group" id="updInfoGroup">
+        <div class="field" id="updVersionRow">
+          <span class="field-lbl">Version</span>
+          <div class="ctl upd-version-ctl">
+            <span id="updVersion" class="mono upd-val"></span>
+            <span id="updKind" class="upd-kind" hidden></span>
+          </div>
+        </div>
+        <div class="field" id="updLatestRow">
+          <span class="field-lbl">Latest version</span>
+          <div class="ctl"><span id="updLatest" class="mono upd-val">—</span></div>
+        </div>
+        <div class="field" id="updLastCheckRow">
+          <span class="field-lbl">Last checked</span>
+          <div class="ctl"><span id="updLastCheck" class="upd-val">Never</span></div>
+        </div>
+
+        <p class="note" id="updUnsupported" hidden>Updates are available in the installed and portable versions.</p>
+        <p class="note upd-warn" id="updDataFallback" hidden>This folder cannot be written to, so scripts and settings are kept in your Windows profile on this computer.</p>
+
+        <div class="upd-status-wrap" id="updStatusWrap">
+          <div class="upd-status-row" id="updStatusRow">
+            <span id="updStatusIcon" class="upd-status-ico" aria-hidden="true"></span>
+            <span id="updStatusText" class="upd-status-text" aria-live="polite"></span>
+          </div>
+          <div class="upd-progress-row is-hidden" id="updProgressRow" aria-hidden="true">
+            <div id="updProgressBar" class="upd-progress" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="updProgressFill" class="upd-progress-fill"></div>
+            </div>
+            <span id="updProgressText" class="upd-progress-text mono"></span>
+          </div>
+          <div class="btnrow upd-actions" id="updActions">
+            <button type="button" class="btn primary" id="btnUpdCheck">Check for updates</button>
+            <button type="button" class="btn primary" id="btnUpdDownload" hidden>Download</button>
+            <button type="button" class="btn" id="btnUpdCancel" hidden>Cancel</button>
+            <button type="button" class="btn primary" id="btnUpdInstall" hidden>Restart and update</button>
+            <button type="button" class="btn primary" id="btnUpdReveal" hidden>Show in folder</button>
+            <button type="button" class="btn primary" id="btnUpdRetry" hidden>Retry</button>
+            <button type="button" class="btn" id="btnUpdManual" hidden>Download manually</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group" id="updNotesGroup">
+        <div class="upd-group-head">
+          <h3 class="upd-group-title" id="updNotesTitle">Release notes</h3>
+          <span id="updNotesVer" class="upd-notes-ver mono"></span>
+        </div>
+        <div id="updNotes" class="upd-notes md-notes" role="region" aria-labelledby="updNotesTitle" tabindex="0"></div>
+      </div>
+
+      <div class="group" id="updPrefsGroup">
+        <div class="field" id="fieldUpdCheck">
+          <label class="field-lbl" for="setUpdCheck">Check automatically</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setUpdCheck" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outUpdCheck">On</span>
+            </button>
+          </div>
+        </div>
+        <div class="field" id="fieldUpdDownload">
+          <label class="field-lbl" for="setUpdDownload">Download automatically</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setUpdDownload" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outUpdDownload">On</span>
+            </button>
+          </div>
+        </div>
+        <div class="field" id="fieldUpdInstallOnQuit">
+          <label class="field-lbl" for="setUpdInstallOnQuit">Install when FlowRead closes</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setUpdInstallOnQuit" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outUpdInstallOnQuit">On</span>
+            </button>
+          </div>
+        </div>
+        <p class="note" id="updPortableNote" hidden>Portable updates download next to this app. Close FlowRead and open the new file; your scripts stay in the FlowRead Data folder.</p>
+        <div class="field" id="fieldUpdNotify">
+          <label class="field-lbl" for="setUpdNotify">Show a dot when an update is available</label>
+          <div class="ctl">
+            <button type="button" class="switch" id="setUpdNotify" role="switch" aria-checked="true">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-lbl" id="outUpdNotify">On</span>
+            </button>
+          </div>
+        </div>
+        <div class="field" id="fieldUpdChannel">
+          <label class="field-lbl" for="setUpdChannel" id="lblUpdChannel">Channel</label>
+          <div class="ctl">
+            <div class="cselect">
+              <button type="button" class="cselect-btn" id="setUpdChannel" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="setUpdChannel-list" aria-labelledby="lblUpdChannel setUpdChannel">
+                <span class="cselect-val">Stable</span>
+                <span class="cselect-ico" aria-hidden="true"></span>
+              </button>
+              <ul class="cselect-list" id="setUpdChannel-list" role="listbox" tabindex="-1" hidden>
+                <li class="cselect-opt" role="option" data-value="stable">Stable</li>
+                <li class="cselect-opt" role="option" data-value="beta">Beta</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <p class="note" id="updChannelNote">Beta versions arrive earlier and may have bugs. Switching back to Stable keeps this version until a newer stable one is out.</p>
+      </div>
+    </div>
   </section>
 
   <div id="choice" role="dialog" aria-modal="false" aria-labelledby="choiceTitle">
@@ -385,6 +495,20 @@
       <button type="button" class="btn primary" id="choicePara">Use paragraphs</button>
       <button type="button" class="btn" id="choiceManual">Mark manually</button>
       <button type="button" class="btn" id="choiceNone">Continue without slides</button>
+    </div>
+  </div>
+
+  <div id="whatsNew" class="whats-new" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle" hidden>
+    <div class="wn-card">
+      <div class="wn-head">
+        <h3 id="whatsNewTitle">What's new</h3>
+        <div class="wn-drag" aria-hidden="true"></div>
+        <span id="whatsNewVer" class="wn-ver mono"></span>
+      </div>
+      <div id="whatsNewBody" class="wn-body md-notes" tabindex="0" aria-label="Release notes"></div>
+      <div class="wn-foot">
+        <button type="button" class="btn primary" id="whatsNewClose">Got it</button>
+      </div>
     </div>
   </div>
 

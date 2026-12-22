@@ -2,11 +2,12 @@ import { api, $, store, state, doc, on, emit } from './state.mjs';
 import { status, renderChrome, expandWindow, restoreWindow } from './chrome.mjs';
 import { applyView, renderProfile, switchProfile, placeUnderCamera } from './profiles.mjs';
 import { paraStarts, updateSlideSummary, setSlideMode, enterMarking, leaveMarking } from './slides.mjs';
-import { enterEdit, leaveEdit, loadScript, openScriptFile } from './editor.mjs';
+import { enterEdit, leaveEdit, loadScript, openScriptFile, hasUnsavedText } from './editor.mjs';
 import * as follow from './follow.mjs';
 import { startAudio } from './audio-session.mjs';
 import { clearBindMsg, refreshBindings, stopCapture } from './shortcuts.mjs';
 import { createSelect, closeOpenSelects } from './controls.mjs';
+import { syncUpdates } from './updates.mjs';
 
 let selHighlight = null;
 let selRead = null;
@@ -134,7 +135,7 @@ export async function openSettings() {
   ensureSelects();
   if (state.marking) leaveMarking();
   state.panel = 'settings';
-  if (state.editing && !leaveEdit()) { state.panel = null; return; } // draft not saved: stay in the editor
+  if (state.editing && !hasUnsavedText() && !leaveEdit()) { state.panel = null; return; }
   expandWindow();
   renderChrome();
   syncViewControls();
@@ -147,6 +148,7 @@ export async function openSettings() {
     refreshBindings(),
     refreshCapture(),
     refreshKeys(),
+    syncUpdates(),
   ]);
 }
 
@@ -381,6 +383,7 @@ $('btnBuiltin').onclick = async () => {
 $('btnOpen').onclick = openScriptFile;
 $('btnEdit').onclick = () => enterEdit();
 $('btnMark').onclick = () => {
+  if (state.editing && !leaveEdit()) return;
   if (!doc.words.length) {
     enterMarking();
     return;
@@ -461,6 +464,7 @@ function showTab(rawName, moveFocus = false) {
   });
   syncAllRangeFills();
   store.set('settingsTab', name);
+  if (name === 'updates' && state.panel === 'settings') syncUpdates();
 }
 
 const tabsEl = $('tabs');

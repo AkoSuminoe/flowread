@@ -210,6 +210,7 @@
 /* Bar icon buttons & compact controls (28px max) */
 .icon-btn {
   -webkit-app-region: no-drag;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -222,6 +223,19 @@
   color: var(--muted);
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
+}
+
+/* Static 6px update indicator dot — no animation, no glow */
+.icon-btn.has-update::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .icon-btn.compact {
