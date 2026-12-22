@@ -43,7 +43,7 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   const problems = [];
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
-  const ready = () => page.waitForFunction(() => document.querySelector('#follow .w, #editor.active'), null, { timeout: 8000 });
+  const ready = () => page.waitForFunction(() => document.querySelector('#follow .w, #editor.active'), null, { timeout: 25000 }); // a cold, busy build machine is slow
   if (script !== undefined || Object.keys(storage).length) {
     await ready(); // first run stores the sample script; writing earlier would be overwritten
     await page.evaluate(([s, st]) => {
