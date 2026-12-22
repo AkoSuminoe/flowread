@@ -1,91 +1,218 @@
-import { doc } from './state.mjs';
-import { norm } from './script-parser.mjs';
-import { setPointer } from './follow.mjs';
+import { indexWords, tokenize } from './text-normalize.mjs';
 
-// Levenshtein distance with early exit once every cell in a row exceeds max.
-function lev(a, b, max) {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  let prev = new Array(b.length + 1);
-  for (let j = 0; j <= b.length; j++) prev[j] = j;
+function closeSpelling(a, b) {
+  const max = b.length >= 8 ? 2 : 1;
+  if (b.length < 4 || Math.abs(a.length - b.length) > max || /\d/.test(a + b)) return false;
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    let rowMin = i;
+    let diagonal = row[0], min = i;
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
-      if (cur[j] < rowMin) rowMin = cur[j];
+      const old = row[j];
+      row[j] = Math.min(old + 1, row[j - 1] + 1, diagonal + Number(a[i - 1] !== b[j - 1]));
+      min = Math.min(min, row[j]);
+      diagonal = old;
     }
-    if (rowMin > max) return max + 1;
-    prev = cur;
+    if (min > max) return false;
   }
-  return prev[b.length];
+  return row[b.length] <= max;
 }
 
-function similar(heard, scriptWord) {
-  if (heard === scriptWord) return true;
-  const len = scriptWord.length;
-  const tol = len >= 8 ? 2 : len >= 4 ? 1 : 0;
-  if (!tol) return false;
-  return lev(heard, scriptWord, tol) <= tol;
-}
-
-// Common words appear everywhere, so they may only match the very next word(s);
-// otherwise "the"/"and"/"energy" heard now would jump to a later line.
-const STOP = new Set(('a an the and or but so to of in on at by for from with as is are was were be been it its this that these those '
-  + 'i me my we you he she they them their our your not no do does did have has had will would can could should '
-  + 'what which who how when where if then than there here also only very just one two all some more most into out up about '
-  + 'energy cpu rl kepler simulator testbed agent signal').split(/\s+/));
-let pending = null;  // a far match waiting for the next heard word to confirm it: { next, left }
-const recent = [];   // last heard tokens, for re-finding the place after a bigger skip
-
-function matchToken(t) {
-  recent.push(t);
-  if (recent.length > 4) recent.shift();
-
-  // 1) confirm a pending far match: the next heard word must follow it in the script
-  if (pending && pending.next >= doc.pointer) {
-    for (let k = 0; k < 2; k++) {
-      const i = pending.next + k;
-      if (i < doc.words.length && similar(t, doc.words[i].n)) { pending = null; setPointer(i + 1); return; }
-    }
-    if (--pending.left <= 0) pending = null;
-  } else pending = null;
-
-  // 2) normal tracking: next word, or one skipped word
-  const common = STOP.has(t) || t.length <= 3;
-  const end = Math.min(doc.words.length, doc.pointer + (common ? 2 : 9));
-  for (let i = doc.pointer; i < end; i++) {
-    if (!similar(t, doc.words[i].n)) continue;
-    const skip = i - doc.pointer;
-    if (skip <= 1 || (skip <= 3 && t.length >= 7)) { setPointer(i + 1); return; }
-    if (!pending) pending = { next: i + 1, left: 2 }; // farther: wait for confirmation
-    return;
+// Each row scores all possible script endpoints for a complete speech prefix.
+// Ignoring extra speech is free. Crossing unread script words costs evidence.
+function align(script, weights, base, heard, cache) {
+  const size = Math.min(script.length - base, heard.length + 6);
+  // Reuse only rows whose entire input prefix and script origin still agree.
+  let prefix = 0;
+  if (base === cache.base) {
+    while (prefix < heard.length && heard[prefix] === cache.heard[prefix]) prefix++;
   }
-
-  // 3) lost after skipping a sentence: re-find the last 3 heard words in a row, up to ~45 words ahead
-  if (recent.length >= 3) {
-    const [a, b, c] = recent.slice(-3);
-    if ([a, b, c].every((x) => STOP.has(x))) return;
-    const far = Math.min(doc.words.length, doc.pointer + 45);
-    for (let j = doc.pointer + 2; j < far; j++) {
-      if (similar(c, doc.words[j].n) && similar(b, doc.words[j - 1].n) && similar(a, doc.words[j - 2].n)) {
-        pending = null;
-        setPointer(j + 1);
-        return;
+  const saved = cache.rows.get(prefix);
+  if (!saved) prefix = 0;
+  for (const index of cache.rows.keys()) if (index > prefix) cache.rows.delete(index);
+  cache.base = base;
+  cache.heard = heard;
+  let row = saved?.row ?? Float64Array.from({ length: 7 }, (_, i) => -1.6 * i);
+  let end = saved?.end ?? base, score = saved?.score ?? 0, used = saved?.used ?? 0;
+  for (let i = prefix; i < heard.length; i++) {
+    const limit = Math.min(size, i + 7);
+    const next = new Float64Array(limit + 1);
+    const expected = end;
+    for (let j = 1; j <= limit; j++) {
+      const match = heard[i] === script[base + j - 1];
+      const near = !match && base + j - 1 === expected &&
+        heard[i] !== script[expected - 1] && heard[i] !== script[expected + 1] &&
+        closeSpelling(heard[i], script[expected]);
+      const diagonal = row[j - 1] + (match ? weights[base + j - 1] : near ? 1 : -0.95);
+      next[j] = Math.max(j === i + 7 ? -Infinity : row[j], next[j - 1] - 1.6, diagonal);
+      if ((match || near) && diagonal > score + 0.001) {
+        score = diagonal;
+        end = base + j;
+        used = i + 1;
       }
     }
+    row = next;
+    if (i >= heard.length - 8) cache.rows.set(i + 1, { row, end, score, used });
+    cache.rows.delete(i - 7);
   }
-  // no match: ASR error, filler word or ad-lib — ignore
+  return { end, score, used };
 }
 
+// Locate pre-jump speech even if recognition revises its prefix.
+function afterAnchor(all, anchor) {
+  if (!anchor.length) return all;
+  const width = Math.min(3, anchor.length);
+  for (let delta = 0; delta <= 4; delta++) {
+    for (const end of [anchor.length - delta, anchor.length + delta]) {
+      if (end < width || end > all.length) continue;
+      let n = 0;
+      while (n < width && all[end - n - 1] === anchor[anchor.length - n - 1]) n++;
+      if (n === width) return all.slice(end);
+    }
+  }
+  return all.slice(anchor.length);
+}
+
+export function createTracker(words) {
+  const { tokens, owners, starts } = indexWords(words);
+  const cache = { rows: new Map() };
+  const locations = new Map();
+  tokens.forEach((token, i) => {
+    if (!locations.has(token)) locations.set(token, []);
+    locations.get(token).push(i);
+  });
+  const weights = tokens.map(t => 2 + Math.min(1.2, Math.log(tokens.length / locations.get(t).length) / 6));
+
+  function locate(tail) {
+    if (tail.length < 5) return null;
+    let best = null, runner = 0;
+    for (let omit = -1; omit < (tail.length === 6 ? 6 : 0); omit++) {
+      const query = tail.filter((_, i) => i !== omit).flat();
+      for (const start of locations.get(query[0]) ?? []) {
+        let j = start, score = weights[j], k = 1;
+        while (k < query.length && ++j < tokens.length && j - start <= k + 2) {
+          if (tokens[j] === query[k]) {
+            score += weights[j];
+            k++;
+          } else score -= 0.8;
+        }
+        if (k !== query.length) continue;
+        const same = best && Math.abs(best.start - start) <= 2 && Math.abs(best.end - j - 1) <= 2;
+        if (!best || score > best.score) {
+          if (best && !same) runner = Math.max(runner, best.score);
+          best = { start, end: j + 1, score };
+        } else if (!same) runner = Math.max(runner, score);
+      }
+    }
+    return best && best.score - runner > 1.5 ? best : null;
+  }
+
+  let pos = 0, base = 0, tick = 0, undoAt = null, pending = null;
+  let previous = [], longest = [], history = [], ignored = [];
+  const log = [];
+  function move(to, reason, score, heard) {
+    if (pos === to) return;
+    if (log.length === 200) log.shift();
+    log.push({ t: tick, from: owners[pos], to: owners[to], reason, score, tokens: heard.slice(-6) });
+    pos = to;
+  }
+
+  function seek(i, reason = 'manual') {
+    const target = starts[Math.max(0, Math.min(words.length, Math.trunc(i) || 0))];
+    move(target, reason, 0, []);
+    base = target;
+    ignored = longest;
+    pending = undoAt = null;
+    history = [];
+    return owners[pos];
+  }
+
+  function update({ text = '', isFinal = false }) {
+    tick++;
+    const before = owners[pos];
+    const groups = [];
+    const all = tokenize(text, groups);
+    const shortened = all.length < previous.length;
+    const growing = all.length > previous.length;
+    if (all.length >= longest.length) longest = all;
+    const segment = afterAnchor(all, ignored);
+    let count = 0, first = groups.length;
+    while (first && count < segment.length) count += groups[--first].length;
+    const tail = history.concat(groups.slice(Math.max(first, groups.length - 6))).slice(-6);
+    let status = 'holding', reason = 'speech';
+    if (segment.length && (!shortened || isFinal)) {
+      const local = align(tokens, weights, base, segment, cache);
+      const candidate = local.used < segment.length || local.end <= pos ||
+        local.end > pos + 6 || (segment.length >= 5 && local.score < 9)
+        ? locate(tail) : null;
+      const strongRemote = candidate && Math.abs(candidate.end - local.end) > 6;
+      const continuous = local.end - base <= local.used + 2 && local.score >= 9;
+      if (!strongRemote && local.end > pos && (local.end <= pos + 6 || continuous)) {
+        move(local.end, reason, local.score, segment);
+        status = 'following';
+        pending = null;
+      } else if (!strongRemote && local.used === segment.length && local.end === pos) {
+        status = 'following';
+        pending = null;
+      } else {
+        const hit = candidate;
+        status = 'searching';
+        if (hit && (hit.end > pos || hit.end < pos - 2)) {
+          const backward = hit.end < pos;
+          const sentence = words[owners[hit.start]];
+          const prior = words[owners[hit.start] - 1];
+          const boundary = !prior || sentence.s !== prior.s || /[.!?]$/.test(prior.raw);
+          const agrees = pending && hit.end > pending.end && hit.end <= pending.end + 3 &&
+            segment.length > pending.length;
+          const reread = boundary || (agrees && pending.boundary) ||
+            (segment.length >= 9 && segment.slice(-9).every((t, i) => t === tokens[hit.end - 9 + i]));
+          if ((!backward || reread) &&
+              (isFinal || agrees)) {
+            undoAt = before;
+            reason = 'resync';
+            move(hit.end, reason, hit.score, tail.flat());
+            base = pos;
+            ignored = all;
+            history = [];
+            pending = null;
+            status = 'following';
+          } else if (growing && (!pending || hit.end !== pending.end)) {
+            pending = { ...hit, length: segment.length, boundary };
+          }
+        } else pending = null;
+      }
+    }
+    if (isFinal) {
+      history = reason === 'resync' ? [] : tail.slice(-5);
+      base = pos;
+      previous = longest = ignored = [];
+      pending = null;
+    } else if (all.length) previous = all;
+    return { pointer: owners[pos], changed: before !== owners[pos], reason, status };
+  }
+
+  return {
+    update, moveTo: seek, log,
+    ignore({ text, isFinal }) {
+      previous = isFinal ? [] : tokenize(text);
+      if (isFinal || previous.length >= longest.length) longest = previous;
+      ignored = longest;
+      pending = null;
+      base = pos;
+      history = [];
+    },
+    get pointer() { return owners[pos]; },
+    get canUndo() { return undoAt !== null; },
+    undo() { return undoAt === null ? owners[pos] : seek(undoAt, 'undo'); },
+    reset() {
+      previous = longest = ignored = [];
+      seek(0);
+      tick = log.length = 0;
+    },
+  };
+}
+
+// Adapter for v1 audio-session until it calls handleTranscript directly.
 export function followTranscript(text, isFinal) {
-  const tokens = text.split(/\s+/).map(norm).filter(Boolean);
-  if (tokens.length < doc.consumed) doc.consumed = tokens.length; // interim got revised shorter
-  for (let i = doc.consumed; i < tokens.length; i++) matchToken(tokens[i]);
-  doc.consumed = isFinal ? 0 : tokens.length;
-}
-
-export function resetTracker() {
-  pending = null;
-  recent.length = 0;
+  followTranscript.handle?.({ text, isFinal });
 }
