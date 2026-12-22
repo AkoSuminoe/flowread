@@ -68,13 +68,14 @@ On by default. FlowRead asks Windows to exclude its window from capture, then re
 
 - Needs Windows 10 version 2004 or later.
 - A camera pointed at your screen, a hardware capture card, a mirrored display or a projector still shows the window.
-- The Windows *Open file* dialog is a separate window and can appear in a recording. Load scripts before you record.
+- The Windows *Open file* dialog is hidden too, a moment after it opens. To be safe, load scripts before you record.
 
 ## Development
 
 | Command | Purpose |
 |---|---|
-| `npm test` | Unit tests and speech simulations |
+| `npm test` | Unit tests, including replays of real speech recognition |
+| `npm run test:sim` | Simulated readings with stumbles, skips and recognition errors |
 | `npm run test:e2e` | Drives the real app in throwaway profiles. The capture test needs `ffmpeg` |
 | `npm run dist` | Builds the installer and portable app into `dist/` |
 

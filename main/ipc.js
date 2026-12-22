@@ -10,6 +10,7 @@ const { abortAssistant, CLAUDE_MODEL, hasAssistant, ask } = require('./assistant
 const BUILTIN_SCRIPT = path.join(ROOT, 'scripts', 'sample.txt');
 let stt = null;
 const keys = require('./keys');
+const { protectDialogs } = require('./capture-protection');
 const { validBounds } = require('./settings-store');
 
 function handle(channel, fn) {
@@ -91,12 +92,13 @@ function readText(file) {
 
 handle('script:openFile', async () => {
   if (!ctx.win) return { ok: false };
+  const stopProtecting = protectDialogs(() => ctx.settings.hideFromCapture);
   const res = await dialog.showOpenDialog(ctx.win, {
     title: 'Choose a script',
     defaultPath: path.dirname(BUILTIN_SCRIPT),
     filters: [{ name: 'Text files', extensions: ['txt', 'md'] }, { name: 'All files', extensions: ['*'] }],
     properties: ['openFile'],
-  });
+  }).finally(stopProtecting);
   if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
   try {
     return { ok: true, text: readText(res.filePaths[0]), name: path.basename(res.filePaths[0]) };

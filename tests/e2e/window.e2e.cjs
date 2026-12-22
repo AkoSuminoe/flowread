@@ -16,6 +16,22 @@ async function affinity(t) {
 }
 const saved = (t) => JSON.parse(fs.readFileSync(path.join(t.dir, 'settings.json'), 'utf8'));
 
+const native = {
+  next: user32.func('uintptr_t __stdcall FindWindowExW(uintptr_t, uintptr_t, str16, str16)'),
+  owner: user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)'),
+  visible: user32.func('int __stdcall IsWindowVisible(uintptr_t)'),
+  affinity: user32.func('int __stdcall GetWindowDisplayAffinity(uintptr_t, _Out_ uint32_t *)'),
+  post: user32.func('int __stdcall PostMessageW(uintptr_t, uint32_t, uintptr_t, intptr_t)'),
+};
+function dialogOf(pid) {
+  for (let h = native.next(0, 0, '#32770', null); Number(h); h = native.next(0, h, '#32770', null)) {
+    const p = [0];
+    native.owner(h, p);
+    if (p[0] === pid && native.visible(h)) return h;
+  }
+  return 0;
+}
+
 suite([
   ['hidden from capture by default and stays hidden through window changes', {}, async (t) => {
     assert.equal(await affinity(t), 0x11);
@@ -76,6 +92,20 @@ suite([
     await sleep(30);
     await t.app.evaluate(({ app }) => app.quit()).catch(() => {});
     await t.until(() => { try { return Math.abs(saved(t).opacity - 0.55) < 0.001; } catch { return false; } }, 'opacity on disk', 4000);
+  }],
+  ['the file picker is hidden from capture too, and visible when hiding is off', {}, async (t) => {
+    const pid = await t.app.evaluate(() => process.pid);
+    for (const [on, wanted] of [[true, 0x11], [false, 0]]) {
+      await t.page.evaluate((v) => window.overlay.capture.set(v), on);
+      t.page.evaluate(() => { window.overlay.script.openFile(); });
+      const hwnd = await t.until(() => dialogOf(pid), 'file picker', 8000);
+      await sleep(300);
+      const out = [0];
+      native.affinity(hwnd, out);
+      native.post(hwnd, 0x10, 0, 0); // WM_CLOSE
+      await t.until(() => !dialogOf(pid), 'file picker to close', 4000);
+      assert.equal(out[0], wanted, `hiding ${on}: picker affinity ${out[0]}, expected ${wanted}`);
+    }
   }],
   ['the second monitor is remembered', {}, async (t) => {
     const list = await t.page.evaluate(() => window.overlay.displays.list());

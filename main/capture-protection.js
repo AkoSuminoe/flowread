@@ -17,6 +17,32 @@ function windowsApi() {
   };
 }
 
+// The file picker is a separate window that Electron cannot protect. While it is open, look for
+// this process's own dialog windows and exclude them too. Returns a function that stops looking.
+function protectDialogs(enabled) {
+  if (process.platform !== 'win32') return () => {};
+  let timer;
+  try {
+    const koffi = require('koffi');
+    const user = koffi.load('user32.dll');
+    const next = user.func('uintptr_t __stdcall FindWindowExW(uintptr_t, uintptr_t, str16, str16)');
+    const owner = user.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t, _Out_ uint32_t *)');
+    const api = windowsApi();
+    const done = new Set();
+    timer = setInterval(() => {
+      if (!enabled()) return;
+      for (let hwnd = next(0, 0, '#32770', null); Number(hwnd); hwnd = next(0, hwnd, '#32770', null)) {
+        const pid = [0];
+        owner(hwnd, pid);
+        if (pid[0] !== process.pid || done.has(hwnd)) continue;
+        api.set(hwnd, 0x11);
+        if (api.get(hwnd).affinity === 0x11) done.add(hwnd);
+      }
+    }, 15);
+  } catch { /* the main window's own status still reports whether protection works */ }
+  return () => clearInterval(timer);
+}
+
 function createCaptureProtection(win, push, {
   platform = process.platform, build = Number(require('os').release().split('.')[2]), load = windowsApi,
 } = {}) {
@@ -71,4 +97,4 @@ function createCaptureProtection(win, push, {
   return { apply, schedule, get: () => status, dispose: () => clearTimeout(timer) };
 }
 
-module.exports = { createCaptureProtection };
+module.exports = { createCaptureProtection, protectDialogs };
