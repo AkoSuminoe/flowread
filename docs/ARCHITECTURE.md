@@ -3,7 +3,7 @@
 Electron, plain JavaScript, no bundler. The page is loaded from `file://` and must stay there: saved scripts live in that origin's localStorage. Main process is CommonJS, renderer is native ES modules.
 
 ## Compatibility rules
-- `userData` stays `%APPDATA%/presenter-notes-overlay`. `FLOWREAD_USER_DATA` overrides it for tests.
+- `userData` stays `%APPDATA%/presenter-notes-overlay` (`flowread.dataFolder` in `package.json`). `FLOWREAD_USER_DATA` overrides it for tests. The portable build uses `FlowRead Data` next to its `.exe`; when that folder cannot be written it falls back to the `%APPDATA%` folder and says so.
 - v1 localStorage keys keep name and format: `mode source micId script fontSize lineHeight readStyle focusPos col profile profiles marker slides settingsTab`.
 - v1 `settings.json` keys keep name and format: `displayId bounds opacity bindings`. `opacity` now means background opacity.
 - `hash()` and word indices in `script-parser.mjs` must not change; saved slide marks depend on them.
@@ -17,6 +17,8 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 | Audio and speech | `renderer/audio-session.mjs`, `stt/` |
 | Interface | `index.html`, `styles/`, `renderer/chrome.mjs`, `controls.mjs`, `icons.mjs`, `reader-view.mjs`, `slides.mjs`, `editor.mjs`, `settings.mjs`, `shortcuts.mjs`, `assistant.mjs`, `profiles.mjs` |
 | Main process | `main.js`, `main/`, `preload.js` |
+| Updates | `main/updater/`, `renderer/updates.mjs`, `build/installer.nsh` |
+| Releases | `scripts/release/`, `.github/workflows/`, `build.bat`, `release.bat` |
 | Tests | `tests/unit/`, `tests/sim/`, `tests/e2e/` |
 
 ## Events (`on(name, fn)` / `emit(name, data)` from `state.mjs`)
@@ -73,3 +75,25 @@ Each sends a command with its id; speed commands send `speed` with -10 or 10.
 
 ## Language
 All user-visible text is English, sentence case, short and plain. No Turkish strings remain in the app.
+
+## Updates
+**Trust.** Each release has `update.json`: `{ manifest, signature }`, where `signature` is Ed25519 over the exact `manifest` text. `main/updater/manifest.js` opens it with the public keys in `main/updater/keys.json`. Manifest: `{ schema: 1, app: 'flowread', version, channel: 'stable'|'beta', date, notes, files: { setup, portable } }`, each file `{ name, size, sha256 (hex), sha512 (base64) }`. Versions are `x.y.z` or `x.y.z-beta.n`. Nothing unsigned is trusted. Authenticode is separate and optional.
+
+**Discovery.** `flowread.feed` in `package.json` is `{ owner, repo }`, or `{ url }` for tests. Base URLs: `https://github.com/OWNER/REPO/releases` and `https://api.github.com/repos/OWNER/REPO/releases`; with `url` both are below it (`URL/releases`, `URL/api/releases`). Only `https:` is accepted, or `http:` on `127.0.0.1`.
+Stable reads `<releases>/latest/download/update.json`. Beta lists `<api>?per_page=30`, takes the highest non-draft version, and reads `<releases>/download/v<version>/update.json`. Files are at `<releases>/download/v<version>/<name>`. Stable never accepts a beta. Nothing accepts the current or an older version.
+
+**Download.** Installed: electron-updater with a custom provider fed by the verified manifest; automatic install, downgrade, web installer and differential download are off. Portable: manual download to the folder of the `.exe`, resumable `.part`, then rename. Both check size and SHA-256 from disk afterwards. The app never replaces a portable `.exe`.
+
+**Install.** Only for a per-user install, on quit or on "Restart and update", never when Windows is shutting down. The app copies its folder to `%LOCALAPPDATA%\<package name>-recovery\previous`, writes `job.json`, registers a RunOnce entry and starts the copy, renamed `<productName> Recovery.exe`, with `--recover`. That helper has no window. It waits for the app to exit, saves user data and the uninstall registration, checks the installer again, runs it with `/S --updated`, then runs the new version with `--startup-check=<file>`. If anything fails it puts folder, registration and user data back. Every step is recorded first, so an interrupted run can be finished at the next login or app start.
+
+**`updates` in `preload.js`**
+- `get()`, `check()`, `download()`, `cancel()`, `retry()`, `setPrefs(partial)` resolve to UpdateStatus; `onStatus(cb)` pushes it.
+- `install()` → `{ ok, error? }`: restart and update (installed) . `reveal()` → shows the downloaded portable file in its folder. `openReleases()` opens the releases page in the browser.
+- `whatsNew()` → `{ version, notes } | null`, not null once after a version change; `dismissWhatsNew()`. `changelog()` → text of `CHANGELOG.md`.
+- UpdateStatus: `{ supported, portable, canInstall, state, currentVersion, latestVersion, date, size, notes, progress, lastCheck, error, result, prefs, dataFallback }`.
+  - `state`: `idle checking current available downloading verifying ready installing failed offline`.
+  - `progress`: `{ percent, transferred, total } | null`. `lastCheck`: ms or null. `error`: `{ code, message } | null`, message is plain English.
+  - `result`: `{ ok, from, to, message } | null`, outcome of the last install until the next check.
+  - `prefs`: `{ check, download, installOnQuit, notify, channel }`, defaults `true, true, true, true, 'stable'`, stored in `settings.json` under `updates`.
+- `supported` is false when the app is not packaged.
+- `updates:busy` (send): the page reports `true` while someone is reading or has unsaved text. While busy no automatic download starts.
