@@ -36,7 +36,7 @@ suite([
     const off = await t.page.evaluate(() => window.overlay.capture.set(false));
     assert.equal(off.state, 'off');
     assert.equal(await affinity(t), 0);
-    await t.until(() => saved(t).hideFromCapture === false, 'saved preference', 2000);
+    await t.until(() => { try { return saved(t).hideFromCapture === false; } catch { return false; } }, 'saved preference', 2000);
     await t.close();
     const again = await launch({ profile: t.dir });
     try {
