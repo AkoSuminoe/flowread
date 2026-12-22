@@ -6,6 +6,7 @@ import * as follow from './follow.mjs';
 import { restartAudioIfListening } from './audio-session.mjs';
 
 let statsTimer = null;
+let draftTimer = null;
 
 function countSpokenWords(text) {
   if (!text || !text.trim()) return 0;
@@ -64,6 +65,7 @@ export function enterEdit() {
 
 export function cancelEdit() {
   if (!state.editing) return;
+  clearTimeout(draftTimer);
   const ta = $('scriptInput');
   ta.value = state.script;
   state.editing = false;
@@ -86,6 +88,7 @@ export function leaveEdit() {
   if (!state.editing) return true;
   const next = $('scriptInput').value, changed = hasUnsavedText();
   if (changed && !saveScript(next)) return false;
+  clearTimeout(draftTimer);
   state.editing = false;
   store.set('draft', '');
   $('scriptInput').blur();
@@ -107,8 +110,12 @@ export function leaveEdit() {
   return true;
 }
 
-// Unsaved text survives quitting, also when an update is installed on the way out.
-addEventListener('pagehide', () => store.set('draft', hasUnsavedText() ? $('scriptInput').value : ''));
+// Unsaved text survives quitting, a crash, and an update installed on the way out.
+function saveDraft() {
+  clearTimeout(draftTimer);
+  return store.set('draft', hasUnsavedText() ? $('scriptInput').value : '');
+}
+addEventListener('pagehide', saveDraft);
 export function restoreDraft() {
   const draft = store.get('draft', '');
   if (!draft) return;
@@ -153,6 +160,10 @@ function loadScript(text, name) {
 $('scriptInput').addEventListener('input', () => {
   scheduleEditorMeta();
   emit('editor');
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    if (!saveDraft()) status('This text is too large to store, so quitting would lose it. Shorten it or keep a copy.', { ms: 8000 });
+  }, 1000);
 });
 $('btnEditorSave').onclick = () => leaveEdit();
 $('btnEditorCancel').onclick = () => cancelEdit();

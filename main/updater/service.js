@@ -20,7 +20,7 @@ function createService({
   dir, currentVersion, supported, canInstall = false, portableExe, dataFallback = false,
   prefs, savePrefs, push = () => {}, result = null, consumeResult, prepare, revealFile, openPage,
   feed = createFeed(), identity = trust, download = portableExe ? downloadPortable : downloadInstalled,
-  statfs = fs.promises.statfs, cacheDir = dir,
+  statfs = fs.promises.statfs, cacheDir = dir, installDir = cacheDir,
 }) {
   const portable = !!portableExe;
   const store = createState(dir, currentVersion, result);
@@ -101,9 +101,12 @@ function createService({
     if (automatic && busy) { deferred = true; return; }
     const { manifest, base, envelope } = release;
     const info = asset(manifest);
-    const { bavail, bsize } = await statfs(portable ? path.dirname(portableExe) : cacheDir);
-    if (bavail * bsize < info.size + (portable ? 0 : 900 * 1024 ** 2)) {
-      throw Object.assign(new Error(), { code: 'space' });
+    // The recovery copy and the installed app can be on different drives.
+    for (const folder of portable ? [path.dirname(portableExe)] : new Set([cacheDir, installDir])) {
+      const { bavail, bsize } = await statfs(folder);
+      if (bavail * bsize < info.size + (portable ? 0 : 900 * 1024 ** 2)) {
+        throw Object.assign(new Error(), { code: 'space' });
+      }
     }
     signal.throwIfAborted();
     if (automatic && (busy || !status.prefs.download)) { deferred = busy; return; }
@@ -146,6 +149,10 @@ function createService({
     }
     signal.throwIfAborted();
     select(candidate);
+    if (data.cache && data.cache.version !== status.latestVersion) { // Replaced or withdrawn.
+      delete data.cache;
+      save();
+    }
     if (!candidate) return change('current');
     change('available');
     if (retry) clearFailure();

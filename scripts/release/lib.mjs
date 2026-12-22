@@ -57,3 +57,10 @@ export function linkDownloads(text, version) {
   if (version.includes('-')) return text;
   return text.replace(/(releases\/download\/v|FlowRead-(?:Setup|Portable)-)\d+\.\d+\.\d+(?=[/.])/g, '$1' + version);
 }
+
+// A stable release has to be newer than every stable one before it. A beta never becomes "latest".
+export function newestStable(tag, published) {
+  const stable = tags => tags.filter(t => /^v\d+\.\d+\.\d+$/.test(t));
+  if (!stable([tag]).length) return true;
+  return stable(published).every(t => t.slice(1).localeCompare(tag.slice(1), 'en', { numeric: true }) < 0);
+}

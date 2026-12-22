@@ -123,6 +123,7 @@ async function release() {
   console.log(changed.length ? 'Files to update: ' + changed.join(', ') : 'Tag the current commit.');
   if (options['dry-run']) return;
 
+  const edited = () => files.filter((file, i) => readFileSync(file, 'utf8') !== updated[i]);
   let pushed = false;
   let commit;
   try {
@@ -136,6 +137,7 @@ async function release() {
       command(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm.cmd', 'run', script], true);
     }
     if (git('rev-parse', 'HEAD') !== head || remote('refs/heads/main') !== head) throw new Error('Main changed during testing.');
+    if (edited().length) throw new Error('These files changed during testing: ' + edited().join(', '));
     if (changed.length) {
       git('commit', '--only', '-m', 'Release ' + tag, '--', ...files);
       commit = git('rev-parse', 'HEAD');
@@ -148,7 +150,8 @@ async function release() {
         git('update-ref', 'refs/heads/main', head, commit);
         git('restore', '--staged', '--', ...files);
       }
-      files.forEach((file, i) => { if (changed.includes(file)) writeFileSync(file, originals[i]); });
+      const kept = edited(); // Never undo what someone else wrote meanwhile.
+      files.forEach((file, i) => { if (changed.includes(file) && !kept.includes(file)) writeFileSync(file, originals[i]); });
     }
   }
 

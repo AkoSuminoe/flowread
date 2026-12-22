@@ -50,9 +50,14 @@ function registry(guid, dir, execute = run, readLocation = readValue) {
   const keys = ['HKCU\\Software\\' + guid, 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\' + guid];
   const reg = (...args) => execute(system('reg.exe'), args);
   const backup = i => path.join(dir, 'key' + i + '.reg');
+  const installed = () => guid ? {
+    folder: readLocation('Software\\' + guid, 'InstallLocation'),
+    version: readLocation(keys[1].slice(5), 'DisplayVersion'),
+  } : {};
   return {
+    installed,
     async matches(folder) {
-      const location = guid && readLocation('Software\\' + guid, 'InstallLocation');
+      const location = installed().folder;
       return !!location && path.relative(location, folder) === '';
     },
     arm: exe => reg('add', runOnce, '/v', value, '/t', 'REG_SZ', '/d', '"' + exe + '" --recover', '/f'),

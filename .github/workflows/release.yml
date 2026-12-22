@@ -99,6 +99,8 @@ jobs:
             echo "A release or draft already exists for $TAG."
             exit 1
           fi
+          # "Latest" must never move backwards.
+          node --input-type=module -e "import { readFileSync } from 'node:fs'; import { newestStable } from './scripts/release/lib.mjs'; if (!newestStable(process.env.TAG, readFileSync('tags.txt', 'utf8').split('\n'))) { console.error('A newer stable release exists.'); process.exit(1); }"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > windows.zip
           echo "$DIGEST  windows.zip" | sha256sum --check
           unzip -j windows.zip 'FlowRead-*.exe' -d dist

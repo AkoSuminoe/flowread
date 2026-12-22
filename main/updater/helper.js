@@ -19,8 +19,19 @@ async function recover(recovery, {
     record(job);
   }
 
-  async function finish(ok, message, untouched = false) {
+  // Someone may have installed FlowRead by hand since this job began. That choice wins.
+  function superseded() {
+    const { folder, version } = registry.installed();
+    if (folder && path.relative(folder, job.folder)) return true;
+    try { return compareVersions(version, untouched ? job.from : job.to) > 0; } catch { return false; }
+  }
+
+  function finish(ok, message, untouched = false) {
     atomic(recovery.result, { ok, untouched, from: job.from, to: job.to, message });
+    return close();
+  }
+
+  async function close() {
     stage('done');
     recovery.tidy();
     await registry.disarm();
@@ -51,8 +62,10 @@ async function recover(recovery, {
     throw new Error('Waiting for FlowRead to close.');
   }
 
-  // An interrupted installer may have replaced only part of the app.
-  if (job.stage === 'installing') stage('restoring');
+  if (superseded()) return await close();
+
+  // An interrupted installer may have replaced only part of the app. It registers the version last.
+  if (job.stage === 'installing') stage(registry.installed().version === job.to ? 'checking' : 'restoring');
   if (job.stage === 'prepared') {
     try {
       if (!await registry.matches(job.folder)) throw new Error('Install location changed.');

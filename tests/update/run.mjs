@@ -21,7 +21,7 @@ if (!group) {
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
     p.on('close', (code) => { console.log(`== ${name}\n${out.trim()}\n`); resolve(code); });
   })));
-  process.exit(codes.some(Boolean) ? 1 : 0);
+  process.exit(codes.some((code) => code !== 0) ? 1 : 0);
 }
 assert.ok(GROUPS.includes(group), `unknown group ${group}`);
 const work = path.join(root, group);
@@ -109,8 +109,8 @@ const server = await serve();
 const offer = (...list) => { server.state.releases = list; server.state.log.length = 0; };
 
 const install = (version) => ['clean silent install: per user, shortcuts, uninstall entry', async () => {
-  // Letters outside the console code page, as in many Windows user names. NSIS wants /D last and without quotes.
-  const target = path.join(LOCALAPPDATA, 'Programs', `${APP.product} José Ğış`);
+  // Letters outside the console code page and an apostrophe, as in many Windows user names. NSIS wants /D last and without quotes.
+  const target = path.join(LOCALAPPDATA, 'Programs', `${APP.product} José O'Ğış`);
   execFileSync(builds[version].setup, ['/S', `/D=${target}`], { windowsVerbatimArguments: true });
   assert.equal(installDir(), target);
   assert.equal(installed(), version);
@@ -118,6 +118,32 @@ const install = (version) => ['clean silent install: per user, shortcuts, uninst
   assert.ok(existsSync(path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${APP.product}.lnk`)), 'Start menu entry');
   assert.throws(() => execFileSync('reg', ['query', `HKLM\\Software\\${APP.guid}`], { stdio: 'ignore' }), 'nothing for all users');
 }];
+const extra = [
+  ['a folder with other files is refused and left alone', async () => {
+    const mineDir = path.join(work, `${APP.product} notes`), file = path.join(mineDir, 'thesis.txt');
+    mkdirSync(mineDir, { recursive: true }); writeFileSync(file, 'years of work');
+    const code = await new Promise((resolve) => spawn(builds['2.0.0'].setup, ['/S', `/D=${mineDir}`], { windowsVerbatimArguments: true }).on('close', resolve));
+    assert.notEqual(code, 0);
+    assert.deepEqual(readdirSync(mineDir), ['thesis.txt']); assert.equal(installed(), undefined);
+  }],
+  ['installing again closes the running app, but nothing in a folder with a similar name', async () => {
+    const near = `${installDir()} Tools`, tool = path.join(near, 'tool.exe');
+    mkdirSync(near, { recursive: true }); copyFileSync(path.join(process.env.SystemRoot, 'System32', 'PING.EXE'), tool);
+    const other = spawn(tool, ['-n', '600', '127.0.0.1'], { stdio: 'ignore' });
+    try {
+      const app = await open();
+      execFileSync(builds['2.0.0'].setup, ['/S']);
+      assert.equal(installed(), '2.0.0');
+      await until(() => app.child.exitCode !== null || app.child.signalCode, 'the app to close', 10000);
+      assert.equal(other.exitCode, null, 'the other program still runs');
+      await app.quit();
+    } finally {
+      const gone = new Promise((resolve) => other.once('close', resolve)); other.kill(); await gone;
+      rmSync(near, { recursive: true, force: true, maxRetries: 5 });
+    }
+    await quiet();
+  }],
+];
 const firstLaunch = (version) => ['first launch works, settings and script are saved', async () => {
   offer(release(builds[version], pem));
   const app = await open();
@@ -248,6 +274,17 @@ const all = [
     assert.equal(s.currentVersion, installed()); assert.deepEqual(await userData(fixed), mine);
     await fixed.quit(); await quiet();
   }],
+  ['an old unfinished job does not undo a newer installation', async () => {
+    const file = path.join(RECOVERY, 'job.json'), job = JSON.parse(readFileSync(file, 'utf8')), version = installed();
+    writeFileSync(file, JSON.stringify({ ...job, stage: 'installing', from: '1.0.0', to: '1.5.0' }));
+    spawn(exe(), [], { env, detached: true, stdio: 'ignore' }).unref();
+    await until(() => JSON.parse(readFileSync(file, 'utf8')).stage === 'done', 'the job to be closed', 90000);
+    await until(() => processes().some((p) => p.Path.toLowerCase() === exe().toLowerCase() && !/--type=/.test(p.CommandLine)), 'the app to reopen', 30000);
+    await sleep(3000); kill(); await quiet();
+    assert.equal(installed(), version);
+    const app = await open(); assert.equal((await app.status()).currentVersion, version); assert.deepEqual(await userData(app), mine);
+    await app.quit(); await quiet();
+  }],
   ['portable: own data folder, manual download that resumes, new file keeps the data', async () => {
     rmSync(DATA, { recursive: true, force: true });
     const usb = path.join(work, 'usb stick ü'); rmSync(usb, { recursive: true, force: true }); mkdirSync(usb);
@@ -256,6 +293,9 @@ const all = [
     let app = await open(old);
     await app.page.evaluate(([s, f]) => { localStorage.setItem('script', s); localStorage.setItem('fontSize', f); }, [SCRIPT, '31']);
     assert.ok(existsSync(path.join(usb, 'FlowRead Data')));
+    const second = spawn(old, [], { env, stdio: 'ignore' }); // opened twice by mistake
+    await new Promise((resolve) => second.on('close', resolve));
+    await app.page.reload(); await app.page.waitForFunction(() => document.querySelector('#follow .w'));
     assert.ok(!existsSync(DATA), 'nothing in the Windows profile');
     await app.call('check'); let s = await app.reaches('available'); assert.equal(s.portable, true); assert.equal(s.canInstall, false);
     await sleep(1500); assert.equal(server.count('.exe'), 0, 'no automatic download');
@@ -275,9 +315,9 @@ const all = [
 
 const pick = (...parts) => parts.map((part) => all.find(([name]) => name.includes(part)));
 const scenarios = {
-  update: [install('2.0.0'), firstLaunch('2.0.0'), ...pick('offline', 'installs on quit', 'same script and settings', 'corrupted', 'another key'), uninstall],
+  update: [extra[0], install('2.0.0'), firstLaunch('2.0.0'), extra[1], ...pick('offline', 'installs on quit', 'same script and settings', 'corrupted', 'another key'), uninstall],
   rollback: [install('2.1.0'), firstLaunch('2.1.0'), ...pick('crashes at startup', 'beta is invisible', 'older release'), uninstall],
-  repair: [install('2.0.0'), firstLaunch('2.0.0'), ...pick('interrupted halfway'), uninstall],
+  repair: [install('2.0.0'), firstLaunch('2.0.0'), ...pick('interrupted halfway', 'an old unfinished job'), uninstall],
   portable: pick('portable:'),
 }[group];
 let failed = 0;

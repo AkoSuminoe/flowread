@@ -73,6 +73,20 @@ test('cached signed installer is verified offline, including checks for tamperin
   assert.equal(downloads, 1);
 });
 
+test('a withdrawn update does not come back, but being offline keeps it', async t => {
+  const { s, start } = setup(t);
+  await s.check();
+  const away = start({ feed: { releases: 'x', check: async () => { throw offline(); } }, download: assert.fail });
+  await away.check();
+  const withdrawn = start({ feed: { releases: 'x', check: async () => null }, download: assert.fail });
+  await withdrawn.start();
+  assert.equal(withdrawn.get().state, 'ready', 'still there after being offline');
+  assert.equal((await withdrawn.check()).state, 'current');
+  const later = start({ download: assert.fail });
+  await later.start();
+  assert.equal(later.get().state, 'idle');
+});
+
 test('cancel and offline do not block the next check', async t => {
   let count = 0;
   const { s, file, events } = setup(t, {
@@ -106,6 +120,8 @@ test('recovery failure is visible until check and retry unblocks that version', 
 test('space check includes recovery allowance, and portable requires manual download', async t => {
   const { s, start, dir, file } = setup(t, { statfs: async () => ({ bavail: 900, bsize: 1024 ** 2 }) });
   assert.equal((await s.check()).error.code, 'space');
+  const other = start({ installDir: 'D:\\apps', statfs: async folder => ({ bavail: folder === 'D:\\apps' ? 900 : 9000, bsize: 1024 ** 2 }) });
+  assert.equal((await other.check()).error.code, 'space', 'the app may be on another drive');
   const portable = start({ portableExe: path.join(dir, 'app.exe'), download: async ({ verifying }) => { verifying(); return file; } });
   assert.equal((await portable.check()).state, 'available');
   assert.equal((await portable.download()).state, 'ready');

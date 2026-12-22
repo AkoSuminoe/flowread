@@ -115,7 +115,8 @@
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "FlowRead-Portable-${version}.${ext}"
+      "artifactName": "FlowRead-Portable-${version}.${ext}",
+      "unpackDirName": true
     }
   },
   "flowread": {

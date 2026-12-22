@@ -39,7 +39,7 @@ async function ask(lines, id) {
 
   send('claude:event', { id, type: 'start' });
   try {
-    const anthropic = keys.withKey('anthropic', apiKey => new Anthropic({ apiKey }));
+    const anthropic = keys.withKey('anthropic', apiKey => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com' }));
     stream = anthropic.messages.stream({
       model: CLAUDE_MODEL,
       max_tokens: 600,

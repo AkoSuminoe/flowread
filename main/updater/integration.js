@@ -37,7 +37,7 @@ function integration(app) {
     powerMonitor.on('shutdown', () => { ctx.shuttingDown = true; });
     const service = ctx.updates = createService({
       dir, currentVersion, supported: app.isPackaged, portableExe, dataFallback,
-      cacheDir: process.env.LOCALAPPDATA || dir,
+      cacheDir: process.env.LOCALAPPDATA || dir, installDir: path.dirname(executable),
       prefs: ctx.settings.updates,
       savePrefs(prefs) { ctx.settings.updates = prefs; saveSettings(); },
       push: status => send('updates:status', status),

@@ -4,7 +4,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import keys from '../../main/updater/keys.json' with { type: 'json' };
-import { linkDownloads, nextVersion, moveUnreleased, releaseNotes } from '../../scripts/release/lib.mjs';
+import { linkDownloads, newestStable, nextVersion, moveUnreleased, releaseNotes } from '../../scripts/release/lib.mjs';
 import { names, create, verify } from '../../scripts/release/manifest.mjs';
 
 test('stable and beta choices', () => {
@@ -61,4 +61,13 @@ test('README links follow stable releases only', () => {
   const text = 'https://x/releases/download/v2.1.0/FlowRead-Setup-2.1.0.exe and FlowRead-Portable-<version>.exe, Electron 45.2.3';
   assert.equal(linkDownloads(text, '2.2.0'), 'https://x/releases/download/v2.2.0/FlowRead-Setup-2.2.0.exe and FlowRead-Portable-<version>.exe, Electron 45.2.3');
   assert.equal(linkDownloads(text, '2.2.0-beta.1'), text);
+});
+
+test('a stable release must be newer than every stable release before it', () => {
+  const published = ['v2.9.0', 'v2.10.0', 'v3.0.0-beta.1', ''];
+  assert.equal(newestStable('v2.10.1', published), true);
+  assert.equal(newestStable('v2.9.1', published), false);
+  assert.equal(newestStable('v2.10.0', published), false);
+  assert.equal(newestStable('v2.9.1-beta.1', published), true);
+  assert.equal(newestStable('v2.1.0', ['']), true);
 });

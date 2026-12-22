@@ -36,11 +36,7 @@ function validatePaths(dir, { folder, userData, exe }) {
   const roots = [folder, userData, dir].map(p => path.resolve(p).toLowerCase() + path.sep);
   for (const [i, root] of roots.entries()) {
     if (roots.some((other, j) => i !== j && other.startsWith(root))) throw new Error('Overlapping update folders.');
-    let parent = path.dirname(root);
-    while (parent !== path.dirname(parent)) {
-      inspect(parent);
-      parent = path.dirname(parent);
-    }
+    for (let part = path.resolve(root); part !== path.dirname(part); part = path.dirname(part)) inspect(part);
   }
 }
 
@@ -135,11 +131,26 @@ function createRecovery({
   async function restore(job) {
     walk(previous);
     if (!inspect(helper)?.isFile()) throw new Error('The recovery copy is missing.');
+    // Copy into the folder first: a full disk must not leave the user without any app.
+    const incoming = path.join(job.folder, '.restore');
+    try {
+      await patiently(() => {
+        fs.mkdirSync(job.folder, { recursive: true });
+        clear(incoming);
+        walk(previous, incoming);
+        fs.renameSync(path.join(incoming, recoveryName), path.join(incoming, job.exe));
+      });
+    } catch (err) {
+      try { clear(incoming); } catch { /* The next attempt clears it. */ }
+      throw err;
+    }
     await patiently(() => {
-      clear(job.folder);
-      walk(previous, job.folder);
+      for (const name of fs.readdirSync(job.folder)) if (name !== '.restore') clear(path.join(job.folder, name));
     });
-    await patiently(() => fs.renameSync(path.join(job.folder, recoveryName), path.join(job.folder, job.exe)));
+    await patiently(() => {
+      for (const name of fs.readdirSync(incoming)) fs.renameSync(path.join(incoming, name), path.join(job.folder, name));
+      fs.rmdirSync(incoming);
+    });
     await patiently(() => copyData(dir, job.userData, true));
   }
 
@@ -150,7 +161,9 @@ function createRecovery({
   }
 
   function tidy() {
-    for (const name of fs.readdirSync(dir)) if (/^((probe|startup)-|data$)/.test(name)) {
+    const old = fs.readdirSync(dir).filter(name => /^((probe|startup)-|data$)/.test(name));
+    // No second copy of the user's keys stays behind.
+    for (const name of [...old, path.join('previous', '.env')]) {
       try { clear(path.join(dir, name)); } catch { /* Next time. */ }
     }
   }

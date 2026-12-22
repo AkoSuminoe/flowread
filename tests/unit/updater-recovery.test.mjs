@@ -153,7 +153,7 @@ test('registry values keep letters outside the console code page', t => {
 });
 
 test('a restore that cannot copy leaves the current settings alone', async t => {
-  const { recovery: r, job, settings, install } = await prepare(t);
+  const { recovery: r, job, settings, install, executable } = await prepare(t);
   await r.snapshot(job);
   install();
   t.mock.method(fs, 'copyFileSync', () => { throw Object.assign(new Error(), { code: 'ENOSPC' }); }, { times: 1 });
@@ -161,6 +161,53 @@ test('a restore that cannot copy leaves the current settings alone', async t => 
   assert.ok(fs.existsSync(saved));
   await assert.rejects(r.restore(job), { code: 'ENOSPC' });
   assert.equal(fs.readFileSync(settings, 'utf8'), 'changed');
+  assert.equal(fs.readFileSync(executable, 'utf8'), 'new', 'an app is still there');
+  assert.equal(fs.existsSync(path.join(job.folder, '.restore')), false, 'and the disk is free again');
+  t.mock.restoreAll();
+  await r.restore(job);
+  assert.equal(fs.readFileSync(executable, 'utf8'), 'old');
+  assert.equal(fs.readFileSync(settings, 'utf8'), 'after quit');
+  assert.deepEqual(fs.readdirSync(job.folder).sort(), ['FlowRead.exe', 'resources']);
+});
+
+test('a job that an installation by hand has overtaken changes nothing', async t => {
+  for (const [stage, installed] of [['installing', { version: '2.3.0' }], ['restoring', { version: '2.3.0' }], ['checking', { version: '2.3.0' }],
+    ['prepared', { version: '2.0.1' }], ['snapshotted', { version: '2.0.1' }], ['installing', { version: '2.1.0', folder: 'C:\\elsewhere' }]]) {
+    const { recovery: r, deps, job, runs, executable, settings, launches } = await prepare(t, true);
+    r.record({ ...job, stage });
+    fs.writeFileSync(executable, 'by hand');
+    r.registry.installed = () => ({ folder: job.folder, ...installed });
+    await recover(r, deps);
+    assert.equal(r.read().stage, 'done');
+    assert.equal(fs.readFileSync(executable, 'utf8'), 'by hand', stage);
+    assert.equal(fs.readFileSync(settings, 'utf8'), 'after quit');
+    assert.equal(runs.length, 0);
+    assert.equal(fs.existsSync(r.result), false);
+    assert.deepEqual(launches.at(-1), [executable, []]);
+  }
+});
+
+test('an installer that finished before the helper stopped is checked, not undone', async t => {
+  const { recovery: r, deps, job, install, executable } = await prepare(t);
+  await r.snapshot(job);
+  install();
+  r.record({ ...job, stage: 'installing' });
+  r.registry.installed = () => ({ folder: job.folder, version: job.to });
+  await recover(r, deps);
+  assert.equal(readJson(r.result).ok, true);
+  assert.equal(fs.readFileSync(executable, 'utf8'), 'new');
+});
+
+test('a linked recovery folder is refused and .env is not kept twice', async t => {
+  const { recovery: r, deps, job, options } = await prepare(t);
+  fs.writeFileSync(path.join(r.previous, '.env'), 'KEY=1');
+  await recover(r, deps);
+  assert.equal(fs.readFileSync(path.join(job.folder, '.env'), 'utf8'), 'KEY=1');
+  assert.equal(fs.existsSync(path.join(r.previous, '.env')), false);
+  const real = r.dir + '-real';
+  fs.renameSync(r.dir, real);
+  fs.symlinkSync(real, r.dir, 'junction');
+  await assert.rejects(r.prepare(options), /linked folder/);
 });
 
 test('an attempt that changed nothing may be tried again', async t => {

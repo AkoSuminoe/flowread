@@ -1,6 +1,6 @@
 const assert = require('node:assert');
 const { suite } = require('./suite.cjs');
-const { sleep } = require('./harness.cjs');
+const { sleep, until } = require('./harness.cjs');
 
 // One test per defect found in the interface code review.
 const SCRIPT = '# Intro\nHello and welcome to this talk about focus. We begin now with a second sentence.\n\n# Next\nAnother slide begins here with more words to read aloud today.\n\n# Last\nThe end is near now.';
@@ -54,6 +54,7 @@ suite([
     assert.notEqual(await text(), 'My unsaved draft.');
     await t.page.keyboard.press('Control+Z'); await sleep(100);
     assert.equal(await text(), 'My unsaved draft.', 'undo brings the draft back');
+    await until(() => t.page.evaluate(() => localStorage.getItem('draft') === 'My unsaved draft.'), 'the draft to be kept while typing, in case of a crash');
     await t.page.reload(); await t.page.waitForSelector('#editor.active');
     assert.equal(await text(), 'My unsaved draft.');
     await t.page.click('#btnEditorCancel'); await t.page.reload(); await sleep(500);
