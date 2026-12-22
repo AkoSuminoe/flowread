@@ -5,7 +5,7 @@
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-343946?style=flat)
 ![Electron 45](https://img.shields.io/badge/Electron-45-4FA8A8?style=flat)
 ![Vanilla ES modules](https://img.shields.io/badge/UI-vanilla_ES_modules-343946?style=flat)
-![Tests: 107 unit, 56 end to end](https://img.shields.io/badge/tests-107_unit_%7C_56_end_to_end-4FA8A8?style=flat)
+![Tests: 107 unit, 57 end to end](https://img.shields.io/badge/tests-107_unit_%7C_57_end_to_end-4FA8A8?style=flat)
 
 **[Download for Windows](https://github.com/AkoSuminoe/flowread/releases/latest)** · installer or portable · free
 
@@ -79,7 +79,7 @@ No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript 
 |---|---|
 | **Unit** · `npm test` | 107 tests, including replays of real speech recognition output |
 | **Simulation** · `npm run test:sim` | Thousands of imperfect readings; any false jump on an ordinary script fails the run |
-| **End to end** · `npm run test:e2e` | 56 tests that drive the real app, with a fake microphone and real screen captures |
+| **End to end** · `npm run test:e2e` | 57 tests that drive the real app, with a fake microphone and real screen captures |
 | **Updates** · `npm run test:update` | 16 scenarios with real installers: update, corrupted file, wrong signature, crash with rollback, power loss halfway, uninstall |
 
 **Stack:** Electron 45 · JavaScript · WebSockets · Deepgram · Win32 through koffi · node:test · Playwright · electron-builder

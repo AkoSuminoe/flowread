@@ -149,4 +149,11 @@ suite([
     await t.command('settings'); await sleep(250);
     assert.ok(await t.page.locator('#follow .line-cur').count() > 1);
   }],
+  ['a page that is being replaced cannot leave a speech connection behind', { script: SCRIPT, storage: { pacing: 'scroll' } }, async (t) => {
+    await until(() => !t.listening(), 'silence');
+    await t.page.evaluate(() => addEventListener('pagehide', () => { window.overlay.stt.start({ session: 99 }); }));
+    await t.page.reload();
+    await sleep(1000);
+    assert.equal(t.listening(), false);
+  }],
 ]);

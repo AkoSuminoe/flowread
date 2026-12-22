@@ -49,6 +49,12 @@ export function hasUnsavedText() {
   return !!(state.editing && ta && ta.value !== state.script.replace(/\r\n?/g, '\n')); // as a text box stores it
 }
 
+// A new value puts the caret at the end, and focus would then scroll there.
+function fill(ta, text) {
+  ta.value = text;
+  ta.setSelectionRange(0, 0);
+}
+
 export function enterEdit() {
   const already = state.editing;
   if (state.marking) leaveMarking();
@@ -56,7 +62,7 @@ export function enterEdit() {
   state.editing = true;
   expandWindow();
   const ta = $('scriptInput');
-  if (!already) ta.value = state.script;
+  if (!already) fill(ta, state.script);
   updateEditorMeta();
   renderChrome();
   emit('editor');
@@ -125,7 +131,7 @@ export function restoreDraft() {
   const draft = store.get('draft', '');
   if (!draft) return;
   enterEdit();
-  $('scriptInput').value = draft;
+  fill($('scriptInput'), draft);
   updateEditorMeta();
   emit('editor');
   status('Your unsaved changes are back. Save or cancel them.', { info: true, ms: 5000 });

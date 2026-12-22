@@ -178,6 +178,7 @@ function createWindow() {
   }
   wc.on('render-process-gone', resetRenderer);
   wc.on('did-start-loading', resetRenderer);
+  wc.on('did-navigate', resetRenderer); // The old page could still start something until now.
   win.once('ready-to-show', () => {
     if (ctx.startupCheck) return;
     win.showInactive();

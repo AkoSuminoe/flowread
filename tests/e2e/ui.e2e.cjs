@@ -105,8 +105,7 @@ suite([
   }],
   ['the light tells whether the app listens, also in Assist without voice pacing', { script: SCRIPT, storage: { pacing: 'scroll' } }, async (t) => {
     const light = () => t.page.evaluate(() => document.getElementById('dot').dataset.state);
-    await sleep(500);
-    assert.deepEqual([await light(), t.listening()], ['off', false]);
+    await until(async () => await light() === 'off' && !t.listening(), 'the app to stop listening');
     await t.command('toggle-mode');
     await t.connected();
     await until(async () => await light() === 'live', 'the light in Assist');
@@ -123,8 +122,9 @@ suite([
     const top = (sel) => t.page.evaluate((s) => document.querySelector(s).scrollTop, sel);
     const moves = async (sel, what) => { const before = await top(sel); await t.command('wheel', 2); await until(async () => await top(sel) > before + 60, what); };
     await moves('#follow', 'the script');
-    await t.command('toggle-edit'); await until(() => t.page.isVisible('#editor.active'), 'the editor');
-    await moves('#scriptInput', 'the editor');
+    await t.command('toggle-edit'); await until(() => t.page.evaluate(() => document.activeElement.id === 'scriptInput'), 'the open editor');
+    assert.equal(await top('#scriptInput'), 0, 'the editor opens at the start');
+    await moves('#scriptInput', 'the text in the editor');
     await t.page.click('#btnEditorCancel');
     await t.command('toggle-mode');
     await t.page.evaluate(() => { document.getElementById('transcript').innerHTML = '<p>line</p>'.repeat(80); });

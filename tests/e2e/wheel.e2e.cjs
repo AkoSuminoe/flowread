@@ -120,6 +120,7 @@ suite([
         assert.equal(shown(seen.true), 0, 'the mark must not be in any frame');
       }
       assert.equal((await t.page.evaluate(() => window.overlay.wheel.set('off'))).key, 'off');
+      await sleep(600); // The last glide ends first.
       const before = [await scriptTop(t), await otherTop(t)];
       hold(); await sleep(150); wheel(1); await sleep(500); release();
       assert.equal(await mark(t), null, 'its window is gone too');
