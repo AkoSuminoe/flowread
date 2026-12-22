@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.0 - 2026-12-22
+
 - Scroll your script from any app: hold Alt and turn the wheel. The app under the pointer stays still, and a small mark beside the pointer shows that FlowRead is scrolling. The mark is hidden from recordings like the rest of FlowRead.
 - Read without speech or a set speed: the new Scroll pacing moves only when you do and needs no microphone.
 - Choose other keys for scrolling, or turn it off, in Settings → Reading.

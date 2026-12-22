@@ -90,7 +90,7 @@ No bundler and no UI framework: the interface is plain HTML, CSS and JavaScript 
 
 ## Download
 
-**[Download Setup](https://github.com/AkoSuminoe/flowread/releases/download/v2.1.0/FlowRead-Setup-2.1.0.exe)** · **[Download Portable](https://github.com/AkoSuminoe/flowread/releases/download/v2.1.0/FlowRead-Portable-2.1.0.exe)** · [All releases](https://github.com/AkoSuminoe/flowread/releases)
+**[Download Setup](https://github.com/AkoSuminoe/flowread/releases/download/v2.2.0/FlowRead-Setup-2.2.0.exe)** · **[Download Portable](https://github.com/AkoSuminoe/flowread/releases/download/v2.2.0/FlowRead-Portable-2.2.0.exe)** · [All releases](https://github.com/AkoSuminoe/flowread/releases)
 
 For 64-bit Windows (version 2004 of Windows 10 or later recommended). Nothing else has to be installed.
 
@@ -107,7 +107,7 @@ For 64-bit Windows (version 2004 of Windows 10 or later recommended). Nothing el
 **The first start.** FlowRead is not signed with a Windows certificate yet, so SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**. To check your download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
 
 ```
-certutil -hashfile FlowRead-Setup-2.1.0.exe SHA256
+certutil -hashfile FlowRead-Setup-2.2.0.exe SHA256
 ```
 
 FlowRead opens with a sample script. Timed pacing works straight away and offline; voice pacing needs a speech recognition key or your own local server.

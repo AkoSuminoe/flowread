@@ -1,6 +1,6 @@
 {
   "name": "flowread",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Teleprompter overlay that follows your voice and stays out of screen recordings.",
   "main": "main.js",
   "private": true,
