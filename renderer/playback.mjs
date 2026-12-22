@@ -50,7 +50,14 @@ export function createPlayback({
 
   return {
     snapshot,
-    toggle() { transition(status === 'running' || status === 'countdown' ? 'paused' : 'running'); },
+    toggle(seconds = 0) {
+      if (status === 'ready' && seconds > 0) return transition('countdown', seconds);
+      transition(status === 'running' || status === 'countdown' ? 'paused' : 'running');
+    },
+    restart() {
+      credit = 0;
+      transition(pacing === 'voice' ? 'running' : 'ready');
+    },
     startCountdown(seconds) { transition(seconds > 0 ? 'countdown' : 'running', seconds); },
     setPacing(value) {
       if (pacing === value) return;

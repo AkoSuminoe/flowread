@@ -55,7 +55,11 @@ function tick(now) {
   frame = requestAnimationFrame(tick);
 }
 
-export function scheduleScroll(instant = false) {
+export function scheduleScroll(instant = false, explicit = false) {
+  if (explicit) {
+    manualUntil = 0;
+    manualPointer = undefined;
+  }
   const root = $('follow');
   const marker = $('lineMarker');
   if (!doc.words.length || !root?.classList.contains('active') || state.marking || state.editing) {
@@ -80,7 +84,7 @@ export function scheduleScroll(instant = false) {
   const now = performance.now();
   const { top: from, speed: velocity } = motion ? sample(now) : { top: root.scrollTop, speed: 0 };
   target = next;
-  if (instant || reduced() || Math.abs(next - from) < 0.5) {
+  if (instant || (explicit && Math.abs(next - from) > 1.5 * root.clientHeight) || reduced() || Math.abs(next - from) < 0.5) {
     stop();
     if (root.scrollTop !== next) root.scrollTop = next;
     return;
