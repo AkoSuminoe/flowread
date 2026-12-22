@@ -24,8 +24,11 @@ function npm(...args) {
 try {
   console.log('1/6 Checking dependencies');
   const modules = lstatSync('node_modules', { throwIfNoEntry: false });
-  if (!modules || modules.mtimeMs < statSync('package-lock.json').mtimeMs) {
+  // npm writes this file last, so an interrupted install does not count as complete.
+  const complete = statSync('node_modules/.package-lock.json', { throwIfNoEntry: false });
+  if (!complete || complete.mtimeMs < statSync('package-lock.json').mtimeMs) {
     if (modules?.isSymbolicLink()) throw new Error('Shared dependencies are out of date. Build in a separate checkout.');
+    console.log('    Installing. Close FlowRead first if it runs from this folder.');
     npm('ci');
   }
 
