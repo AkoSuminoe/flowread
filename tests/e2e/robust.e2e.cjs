@@ -40,7 +40,9 @@ suite([
     assert.equal(await t.page.inputValue('#scriptInput'), draft);
     assert.match(await t.page.innerText('#status'), /Not saved/);
     await t.command('settings'); await sleep(200);
-    assert.equal(await t.page.evaluate(() => document.getElementById('editor').classList.contains('active')), true, 'settings do not discard the draft');
+    await t.command('settings'); await sleep(200);
+    assert.equal(await t.page.evaluate(() => document.getElementById('editor').classList.contains('active')), true, 'the editor is back after settings');
+    assert.equal(await t.page.inputValue('#scriptInput'), draft, 'settings do not discard the draft');
   }],
   ['the capture switch says On only when Windows confirms it', { script: SCRIPT }, async (t) => {
     await t.command('settings'); await sleep(400);

@@ -5,13 +5,8 @@ const { trust } = require('./feed');
 const { createRecovery, validatePaths } = require('./recovery');
 const windows = require('./windows');
 
-function versionIn(folder) {
-  const file = path.join(folder, 'resources', 'app.asar', 'package.json');
-  return JSON.parse(require('fs').readFileSync(file, 'utf8')).version;
-}
-
 async function recover(recovery, {
-  identity = trust, wait = windows.waitForExit, run = windows.run, version = versionIn,
+  identity = trust, wait = windows.waitForExit, run = windows.run,
 } = {}) {
   const { dir, registry, helper, running, request, read, record } = recovery;
   const job = read();
@@ -39,8 +34,9 @@ async function recover(recovery, {
   }
 
   async function checkStartup() {
-    if (!inspect(executable)?.isFile() || version(job.folder) !== job.to) throw new Error('Installation incomplete.');
+    if (!inspect(executable)?.isFile()) throw new Error('Installation incomplete.');
     fs.rmSync(probe, { force: true });
+    // Ask the app for its version. Reading its app.asar here would keep it open and block a rollback.
     await run(executable, ['--startup-check=' + probe], 45000);
     const answer = readJson(probe);
     if (answer?.id !== job.id || answer.version !== job.to) throw new Error('Startup check failed.');

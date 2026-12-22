@@ -47,7 +47,7 @@ async function prepare(t, restart = false) {
     fs.writeFileSync(other, 'after');
   }
   const deps = {
-    identity, wait: async () => true, version: () => fs.readFileSync(archive, 'utf8'),
+    identity, wait: async () => true,
     async run(file, args, timeout) {
       runs.push([file, args, timeout]);
       if (file === installer) install();
@@ -112,11 +112,11 @@ for (const fault of ['installer', 'version', 'nonce', 'timeout']) {
     assert.equal(launches.length, 2);
     await recover(r, {
       ...deps,
-      version: fault === 'version' ? () => '2.0.0' : deps.version,
       async run(file, args, ms) {
         await deps.run(file, args, ms);
         if (fault === 'installer' || (file === executable && fault === 'timeout')) throw new Error();
         if (file === executable && fault === 'nonce') atomic(args[0].split('=')[1], { id: 'wrong', version: '2.1.0' });
+        if (file === executable && fault === 'version') atomic(args[0].split('=')[1], { id: r.read().id, version: '2.0.0' });
       },
     });
     assert.equal(readJson(r.result).ok, false);

@@ -65,7 +65,7 @@ delete env.ELECTRON_RUN_AS_NODE; delete env.FLOWREAD_USER_DATA;
 async function open(file = exe()) {
   const p = ++port;
   const child = spawn(file, [`--remote-debugging-port=${p}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], { env, detached: true, stdio: 'ignore' });
-  child.unref();
+  child.unref(); child.on('error', () => {}); // the wait below reports it
   const browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${p}`), 'the app window', 60000);
   const page = await until(() => browser.contexts()[0].pages().find((x) => x.url().endsWith('index.html')), 'the page');
   await page.waitForFunction(() => document.querySelector('#follow .w, #editor.active'));
