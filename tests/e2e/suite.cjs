@@ -7,6 +7,7 @@ async function suite(tests, { parallel = PARALLEL } = {}) {
   let failed = 0;
   const only = process.env.E2E_ONLY;
   const queue = only ? tests.filter(([name]) => name.includes(only)) : [...tests];
+  if (!queue.length) { console.log(`  FAIL  no test matches E2E_ONLY="${only}"`); process.exit(1); }
   const run = async ([name, opts, fn]) => {
     const started = Date.now();
     let t;

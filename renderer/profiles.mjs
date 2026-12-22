@@ -86,14 +86,19 @@ export function renderProfile() {
 
 // Serialize profile switches so overlapping calls cannot mix window bounds.
 let switchChain = Promise.resolve();
+let requested = state.profile;
 
 export function switchProfile(name) {
   if (!PROFILE_LABEL[name]) return switchChain;
+  requested = name;
   switchChain = switchChain
     .then(() => runSwitchProfile(name))
     .catch(() => {});
   return switchChain;
 }
+
+// Toggles from the last requested profile: a queued switch has not updated state.profile yet.
+export const toggleProfile = () => switchProfile(requested === 'stand' ? 'sit' : 'stand');
 
 async function runSwitchProfile(name) {
   if (state.profile === name) return;

@@ -1,6 +1,6 @@
 import { api, $, store, state, doc, on, emit } from './state.mjs';
 import { status, renderChrome } from './chrome.mjs';
-import { applyView, renderProfile, switchProfile, placeUnderCamera } from './profiles.mjs';
+import { applyView, renderProfile, toggleProfile, placeUnderCamera } from './profiles.mjs';
 import { hash } from './script-parser.mjs';
 import { renderScript } from './reader-view.mjs';
 import { computeSlides, gotoSlide, slideStep, onScriptChanged, enterMarking, leaveMarking } from './slides.mjs';
@@ -56,7 +56,7 @@ const COMMANDS = {
   },
   clear: clearAssist,
   'under-camera': placeUnderCamera,
-  'profile-toggle': () => switchProfile(state.profile === 'stand' ? 'sit' : 'stand'),
+  'profile-toggle': toggleProfile,
   scroll: scrollActive,
 };
 
@@ -82,7 +82,11 @@ async function boot() {
 
   await refreshBindings();
   const fails = bindInfo.failures.filter((id) => bindInfo.values[id]);
-  if (fails.length) status(`Shortcuts used by another app: ${fails.map((id) => ACTION_LABELS[id] || id).join(', ')}`, { ms: 9000 });
+  if (fails.length) {
+    status(fails.length === 1
+      ? `“${ACTION_LABELS[fails[0]] || fails[0]}” shortcut is used by another app. Change it in Settings › Shortcuts.`
+      : `${fails.length} shortcuts are used by another app. Change them in Settings › Shortcuts.`, { ms: 6000 });
+  }
 
   if (!state.script.trim()) enterEdit();
   startAudio();

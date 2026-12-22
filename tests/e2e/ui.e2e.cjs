@@ -30,7 +30,10 @@ suite([
       await t.win((win, s) => win.setSize(s[0], s[1]), [w, h]); await sleep(250);
       for (const tab of await t.page.$$('[role=tab]')) {
         await tab.evaluate((e) => e.click()); await sleep(80);
-        assert.deepEqual(await overflow(t), [], `${await tab.innerText()} at ${w}px`);
+        // The tab strip itself scrolls sideways; the selected tab must be in view.
+        assert.deepEqual((await overflow(t)).filter((n) => !/^tab(s|-|$)/.test(n)), [], `${await tab.innerText()} at ${w}px`);
+        const box = await tab.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, innerWidth]; });
+        assert.ok(box[0] >= -1 && box[1] <= box[2] + 1, `selected tab in view at ${w}px: ${box}`);
       }
     }
   }],
@@ -44,7 +47,7 @@ suite([
     assert.equal(await top(), before, 'message');
   }],
   ['click a word, edit and save, Escape order', { script: SCRIPT }, async (t) => {
-    await t.page.click('#follow .w[data-i="5"]'); await sleep(100);
+    await t.word(5).click(); await sleep(100);
     assert.equal(await t.pointer(), 5);
     await t.command('toggle-edit'); await sleep(300);
     await t.page.fill('#scriptInput', '# New\nFresh words for the saved script here.');
@@ -67,10 +70,10 @@ suite([
   }],
   ['slide marks: add, jump, and text does not shift inside the line', { script: 'One two three four five six seven eight.\n\nNine ten eleven twelve thirteen.', storage: { slides: 'null' } }, async (t) => {
     await t.page.keyboard.press('Escape'); await sleep(100);
-    const left = () => t.page.evaluate(() => document.querySelector('#follow .w[data-i="8"]').getBoundingClientRect().left);
+    const left = () => t.word(8).evaluate((e) => e.getBoundingClientRect().left);
     const before = await left();
     await t.command('mark-mode'); await sleep(200);
-    await t.page.click('#follow .w[data-i="8"]'); await sleep(100);
+    await t.word(8).click(); await sleep(100);
     await t.page.keyboard.press('Escape'); await sleep(200);
     assert.ok(Math.abs(await left() - before) < 1, 'word did not move sideways');
     await t.command('goto-slide', 1); await sleep(100);

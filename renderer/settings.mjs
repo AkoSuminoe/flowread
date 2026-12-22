@@ -400,6 +400,7 @@ function showTab(rawName, moveFocus = false) {
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
     btn.tabIndex = active ? 0 : -1;
     if (active && moveFocus) btn.focus();
+    if (active) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
   document.querySelectorAll('#settings .pane').forEach((pane) => {
     pane.hidden = pane.dataset.pane !== name;

@@ -42,7 +42,9 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   const problems = [];
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
+  const ready = () => page.waitForFunction(() => document.querySelector('#follow .w, #editor.active'), null, { timeout: 8000 });
   if (script !== undefined || Object.keys(storage).length) {
+    await ready(); // first run stores the sample script; writing earlier would be overwritten
     await page.evaluate(([s, st]) => {
       if (s !== undefined) localStorage.setItem('script', s);
       for (const [k, v] of Object.entries(st)) localStorage.setItem(k, v);
@@ -50,7 +52,7 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
     await page.reload();
     problems.length = 0;
   }
-  await page.waitForFunction(() => document.querySelector('#follow .w, #editor.active'), null, { timeout: 8000 });
+  await ready();
 
   const t = {
     app, page, dir, problems,
@@ -70,7 +72,8 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
     },
     connected: () => until(() => sock && sock.readyState === 1, 'speech connection'),
     dropSpeech: () => { const s = sock; sock = null; s.terminate(); },
-    pointer: () => page.evaluate(() => { const e = document.querySelector('#follow .w.cur'); return e ? +e.dataset.i : -1; }),
+    pointer: () => page.evaluate(() => { const e = document.querySelector('#follow .w.cur'); return e ? [...document.querySelectorAll('#follow .w')].indexOf(e) : -1; }),
+    word: (i) => page.locator('#follow .w').nth(i),
     // Distance in px between the current word's line centre and the reading line.
     lineError: () => page.evaluate(() => {
       const f = document.getElementById('follow'), e = f.querySelector('.w.cur');

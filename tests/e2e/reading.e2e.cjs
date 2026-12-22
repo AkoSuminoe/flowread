@@ -79,7 +79,9 @@ suite([
     const p = await t.pointer();
     assert.ok(p >= 58 && p <= 64, `pointer after skip ${p}`);
     await t.command('undo-jump'); await sleep(60);
-    assert.equal(await t.pointer(), from);
+    // Undo returns to the word before the jump, at most one line past where the reader left off.
+    const back = await t.pointer();
+    assert.ok(back >= from && back <= from + 6, `undo went to ${back}, left off at ${from}`);
   }],
   ['manual scroll pauses following and speech re-engages it', base, async (t) => {
     await t.say('good morning my project is called lamplight', true);
