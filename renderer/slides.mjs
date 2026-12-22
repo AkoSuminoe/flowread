@@ -23,18 +23,13 @@ export function positionMarginBadges() {
   if (!layer) return;
   const badges = layer.querySelectorAll('.sbadge.margin-badge');
   if (!badges.length) return;
+  // Read every position first, then write: alternating forces a layout per badge.
+  const placed = [...badges].filter((b) => doc.slides[+b.dataset.s]).map((b) => [b, wordBox(doc.slides[+b.dataset.s].w).top]);
   let prevTop = -Infinity;
-  badges.forEach((b) => {
-    const si = +b.dataset.s;
-    const s = doc.slides[si];
-    if (!s) return;
-    const box = wordBox(s.w);
-    let top = box.top;
-    // Prevent vertical overlap if two marks land on the same visual line.
-    if (top < prevTop + 22) top = prevTop + 22;
-    b.style.top = Math.round(top) + 'px';
-    prevTop = top;
-  });
+  for (const [b, top] of placed) {
+    prevTop = Math.max(top, prevTop + 22); // two marks on one visual line must not overlap
+    b.style.top = Math.round(prevTop) + 'px';
+  }
 }
 
 function schedulePositionBadges() {
@@ -69,7 +64,7 @@ export function computeSlides() {
     const b = document.createElement('span');
     b.className = head ? 'sbadge head-badge' : 'sbadge margin-badge';
     b.dataset.s = String(i);
-    const label = (head || !s.name) ? `S${i + 1}` : `S${i + 1} · ${s.name}`;
+    const label = (!s.name || mode !== 'manual') ? `S${i + 1}` : `S${i + 1} · ${s.name}`;
     b.textContent = label;
     b.dataset.tip = s.name ? `Slide ${i + 1}: ${s.name}` : `Slide ${i + 1}`;
     if (head && head.el) {
@@ -84,8 +79,7 @@ export function computeSlides() {
   if (doc.slideInfo && doc.slideInfo.hash === hash(state.script)) {
     lastSlideSnapshot = doc.slides.map((s) => ({
       w: s.w,
-      name: s.head ? '' : s.name,
-      head: !!s.head,
+      name: mode === 'manual' ? s.name : '',
       title: s.head ? s.head.title : null,
       key: doc.words.slice(s.w, s.w + 4).map((x) => x.n).join(' '),
     }));
@@ -154,7 +148,6 @@ export function slideStep(dir) {
 export function onScriptChanged(isNew) {
   const h = hash(state.script);
   const old = lastSlideSnapshot;
-  const headBased = old.length > 0 && old.every((s) => s.head);
 
   if (!doc.words.length && !doc.heads.length && state.script.trim()) {
     renderScript();
@@ -165,7 +158,7 @@ export function onScriptChanged(isNew) {
   }
 
   const hasHeads = doc.heads.some((x) => x.w < doc.words.length);
-  if (!isNew && doc.slideInfo && doc.slideInfo.mode === 'manual' && !(headBased && hasHeads)) {
+  if (!isNew && doc.slideInfo && doc.slideInfo.mode === 'manual') {
     let lost = 0;
     let shift = 0;
     const usedHeads = new Set();
@@ -252,7 +245,7 @@ export function enterMarking() {
     status('Load or write a script first.', { ms: 2500 });
     return;
   }
-  if (state.editing) leaveEdit();
+  if (state.editing && !leaveEdit()) return;
   state.marking = true;
   renderChrome();
   schedulePositionBadges();

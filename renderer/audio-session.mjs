@@ -149,9 +149,7 @@ function updatePacing() {
 }
 
 on('playback', updatePacing);
-api.onCommand(name => {
-  if (name === 'toggle-mode') setTimeout(updatePacing, 0);
-});
+on('mode', updatePacing);
 
 api.stt.onEvent(ev => {
   if (ev.state === 'key-changed') return restartAudioIfListening();

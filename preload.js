@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('overlay', {
   setOpacity: (v) => ipcRenderer.send('window:setOpacity', v),
   win: {
     underCamera: (width, height) => ipcRenderer.invoke('window:underCamera', width, height),
+    // Reading size and place, also while the window is temporarily enlarged.
     getBounds: () => ipcRenderer.invoke('window:getBounds'),
     setBounds: (b) => ipcRenderer.invoke('window:setBounds', b),
     // Temporarily grow to at least w×h (settings/editor); restore() returns to the previous bounds.
@@ -67,7 +68,7 @@ contextBridge.exposeInMainWorld('overlay', {
   },
 
   claude: {
-    ask: (lines) => ipcRenderer.send('claude:ask', lines),
+    ask: (lines, id) => ipcRenderer.send('claude:ask', lines, id),
     cancel: () => ipcRenderer.send('claude:cancel'),
     onEvent: event('claude:event'),
   },

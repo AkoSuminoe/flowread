@@ -25,7 +25,7 @@ function updateCaptureWarning(cap) {
   const el = $('captureWarn');
   if (!el || !cap) return;
   const failed = cap.state === 'failed';
-  const unverified = !!(cap.enabled && cap.state === 'unverified');
+  const unverified = !!(cap.enabled && ['unverified', 'unsupported'].includes(cap.state));
   if (failed || unverified) {
     el.textContent = cap.message || (
       failed

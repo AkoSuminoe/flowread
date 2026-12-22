@@ -3,7 +3,7 @@ const fs = require('fs');
 const { app, ipcMain, screen, dialog } = require('electron');
 const { ROOT, ctx, send, trusted } = require('./context');
 const { createProvider, providerName } = require('../stt');
-const { expand, restore, hover, setCapture, getCapture, DEFAULT_SIZE, fitsOn, rememberBounds, moveToDisplay, setGhost, setOpacity } = require('./window');
+const { expand, restore, hover, setCapture, getCapture, DEFAULT_SIZE, fitsOn, place, readingBounds, moveToDisplay, setGhost, setOpacity } = require('./window');
 const { hotkeyLabel, bindingsInfo, setBinding, resetBindings, setCapturing } = require('./bindings');
 const { abortAssistant, CLAUDE_MODEL, hasAssistant, ask } = require('./assistant');
 
@@ -72,25 +72,17 @@ handle('window:underCamera', (_e, width, height) => {
   const wa = display.workArea;
   const w = Math.max(260, Math.min(Math.round(width) || DEFAULT_SIZE.width, wa.width));
   const h = Math.max(140, Math.min(Math.round(height) || DEFAULT_SIZE.height, wa.height));
-  const b = { x: Math.round(wa.x + (wa.width - w) / 2), y: wa.y, width: w, height: h };
-  ctx.win.setBounds(b);
-  ctx.win.setBounds(b);
-  rememberBounds();
-  return ctx.win.getBounds();
+  return place({ x: Math.round(wa.x + (wa.width - w) / 2), y: wa.y, width: w, height: h });
 });
 
-handle('window:getBounds', () => (ctx.win ? ctx.win.getBounds() : null));
+handle('window:getBounds', readingBounds);
 
 handle('window:setBounds', (_e, b) => {
   if (!ctx.win || !validBounds(b)) return null;
   // only accept bounds that are still on a connected screen
   const display = screen.getAllDisplays().find((d) => fitsOn(b, d));
   if (!display) return null;
-  const nb = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
-  ctx.win.setBounds(nb);
-  ctx.win.setBounds(nb);
-  rememberBounds();
-  return ctx.win.getBounds();
+  return place({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
 });
 
 function readText(file) {
@@ -161,7 +153,7 @@ on('stt:chunk', (_e, chunk) => {
 
 // ---------- IPC: Claude (API key never leaves main) ----------
 
-on('claude:ask', (_e, lines) => ask(lines));
+on('claude:ask', (_e, lines, id) => ask(lines, Number(id)));
 
 handle('capture:get', getCapture);
 handle('capture:set', (_e, value) => setCapture(value));

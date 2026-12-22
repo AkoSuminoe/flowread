@@ -5,24 +5,17 @@ import { hash } from './script-parser.mjs';
 import { renderScript } from './reader-view.mjs';
 import { computeSlides, gotoSlide, slideStep, onScriptChanged, enterMarking, leaveMarking } from './slides.mjs';
 import * as follow from './follow.mjs';
-import { scheduleScroll } from './scroll-controller.mjs';
 import { enterEdit, leaveEdit } from './editor.mjs';
 import { ask, clearAssist, scrollActive } from './assistant.mjs';
 import { startAudio } from './audio-session.mjs';
 import { openSettings, closeSettings, refreshMics } from './settings.mjs';
 import { ACTION_LABELS, bindInfo, refreshBindings } from './shortcuts.mjs';
-import { initControls, showJumpDigits, setWindowState } from './controls.mjs';
+import { initControls, showJumpDigits, setMode, setWindowState } from './controls.mjs';
 
 // Commands from global shortcuts (main process).
 const COMMANDS = {
   state: setWindowState,
-  'toggle-mode'() {
-    state.mode = state.mode === 'follow' ? 'assist' : 'follow';
-    store.set('mode', state.mode);
-    renderChrome();
-    if (state.mode === 'follow') scheduleScroll(true);
-    else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
-  },
+  'toggle-mode': () => setMode(state.mode === 'follow' ? 'assist' : 'follow'),
   'toggle-edit': () => (state.editing ? leaveEdit() : enterEdit()),
   settings: () => (state.panel === 'settings' ? closeSettings() : openSettings()),
   'mark-mode'() {

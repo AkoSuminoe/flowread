@@ -19,6 +19,7 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 | `transcript` | `{ text, isFinal }` | audio-session |
 | `capture` | CaptureStatus | boot |
 | `view` | none; typography, column or size settings changed | profiles |
+| `mode` | none; `state.mode` switched between follow and assist | controls |
 
 ## `renderer/follow.mjs`
 The only module that changes `doc.pointer`.

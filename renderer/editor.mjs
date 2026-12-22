@@ -1,9 +1,8 @@
-import { api, $, store, state, on } from './state.mjs';
+import { api, $, store, state, on, emit } from './state.mjs';
 import { status, renderChrome, expandWindow, restoreWindow } from './chrome.mjs';
 import { renderScript } from './reader-view.mjs';
 import { onScriptChanged, leaveMarking } from './slides.mjs';
 import * as follow from './follow.mjs';
-import { scheduleScroll } from './scroll-controller.mjs';
 import { restartAudioIfListening } from './audio-session.mjs';
 
 let statsTimer = null;
@@ -62,18 +61,25 @@ export function cancelEdit() {
   $('scriptInput').blur();
   renderChrome();
   restoreWindow();
-  scheduleScroll(true);
+  emit('view');
 }
 
+function saveScript(text) {
+  if (store.set('script', text)) return true;
+  status('Not saved: this script is too large to store. Shorten it and save again.', { ms: 8000 });
+  return false;
+}
+
+// Returns false if the script could not be saved; the editor then stays open with the draft.
 export function leaveEdit() {
-  if (!state.editing) return;
+  if (!state.editing) return true;
   const next = $('scriptInput').value;
+  if (next !== state.script && !saveScript(next)) return false;
   state.editing = false;
   $('scriptInput').blur();
   if (next !== state.script) {
     const wasEmpty = !state.script.trim();
     state.script = next;
-    store.set('script', next);
     renderChrome();
     restoreWindow();
     renderScript();
@@ -83,13 +89,14 @@ export function leaveEdit() {
   } else {
     renderChrome();
     restoreWindow();
-    scheduleScroll(true);
+    emit('view');
   }
+  return true;
 }
 
 export function loadScript(text, name) {
+  if (!saveScript(text)) return;
   state.script = text;
-  store.set('script', text);
   if (state.editing) state.editing = false;
   state.panel = null;
   renderChrome();
@@ -104,10 +111,23 @@ export function loadScript(text, name) {
 $('scriptInput').addEventListener('input', scheduleEditorMeta);
 $('btnEditorSave').onclick = () => leaveEdit();
 $('btnEditorCancel').onclick = () => cancelEdit();
-$('btnEditorOpen').onclick = async () => {
+// In the editor a file replaces the draft text only, so Cancel and Ctrl+Z still work.
+export async function openScriptFile() {
   const r = await api.script.openFile();
-  if (r.ok) loadScript(r.text, r.name);
-  else if (!r.canceled) status('Could not read file: ' + (r.error || 'unknown error'), { ms: 5000 });
-};
+  if (!r.ok) {
+    if (!r.canceled) status('Could not read file: ' + (r.error || 'unknown error'), { ms: 5000 });
+    return;
+  }
+  if (!state.editing) { loadScript(r.text, r.name); return; }
+  const ta = $('scriptInput');
+  ta.focus();
+  ta.select();
+  document.execCommand('insertText', false, r.text); // the only way that keeps the undo history
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
+  updateEditorMeta();
+  status(`${r.name} is in the editor. Save to use it, or Ctrl+Z to undo.`, { info: true, ms: 4000 });
+}
+$('btnEditorOpen').onclick = openScriptFile;
 
 on('playback', () => { if (state.editing) updateEditorMeta(); });

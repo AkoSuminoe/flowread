@@ -42,11 +42,32 @@ function rememberBounds() {
   saveSettings();
 }
 
+// While Settings or the editor enlarge the window, placement commands change where it
+// returns to, not the enlarged window itself.
+function place(b) {
+  if (!ctx.win) return null;
+  if (original) {
+    original = { b, area: screen.getDisplayMatching(b).workArea, exact: true };
+    return b;
+  }
+  // Twice: crossing monitors with different DPI scaling can mis-size on the first call.
+  ctx.win.setBounds(b);
+  ctx.win.setBounds(b);
+  rememberBounds();
+  return ctx.win.getBounds();
+}
+
+function readingBounds() {
+  if (!ctx.win) return null;
+  return original ? original.b : ctx.win.getBounds();
+}
+
 function moveToDisplay(id) {
   if (!ctx.win) return false;
   const display = screen.getAllDisplays().find((d) => d.id === id);
   if (!display) return false;
   const cur = ctx.win.getBounds();
+  if (original) original.exact = false;
   const b = topCenter(display, cur.width, cur.height);
   // Twice: crossing monitors with different DPI scaling can mis-size on the first call.
   ctx.win.setBounds(b);
@@ -81,8 +102,8 @@ function expand(width, height) {
 function restore() {
   if (!ctx.win) return null;
   if (original) {
-    const { b, area } = original;
-    const target = screen.getDisplayMatching(ctx.win.getBounds()).workArea;
+    const { b, area, exact } = original;
+    const target = exact ? area : screen.getDisplayMatching(ctx.win.getBounds()).workArea;
     const next = clamp({ ...b, x: b.x - area.x + target.x, y: b.y - area.y + target.y }, target);
     ctx.win.setBounds(next);
     ctx.win.setBounds(next);
@@ -200,5 +221,5 @@ function setOpacity(v) {
 
 module.exports = {
   expand, restore, hover, setCapture, getCapture: () => capture.get(),
-  DEFAULT_SIZE, fitsOn, rememberBounds, moveToDisplay, createWindow, toggleVisible, setGhost, setOpacity,
+  DEFAULT_SIZE, fitsOn, place, readingBounds, moveToDisplay, createWindow, toggleVisible, setGhost, setOpacity,
 };

@@ -18,9 +18,10 @@ let currentStream = null;
 
 const hasAssistant = () => keys.status().anthropic !== 'none';
 
-async function ask(lines) {
+// id comes from the renderer, so late events of an older question can be told apart.
+async function ask(lines, id) {
   abortAssistant();
-  const id = askSeq;
+  const seq = askSeq;
   let stream;
   if (!hasAssistant()) {
     send('claude:event', { id, type: 'error', message: 'Add an Anthropic key in settings.' });
@@ -51,12 +52,12 @@ async function ask(lines) {
     currentStream = stream;
 
     stream.on('text', (delta) => {
-      if (id === askSeq) send('claude:event', { id, type: 'delta', text: delta });
+      if (seq === askSeq) send('claude:event', { id, type: 'delta', text: delta });
     });
     await stream.finalMessage();
-    if (id === askSeq) send('claude:event', { id, type: 'done' });
+    if (seq === askSeq) send('claude:event', { id, type: 'done' });
   } catch (err) {
-    if (id === askSeq && err.name !== 'AbortError' && err.name !== 'APIUserAbortError') {
+    if (seq === askSeq && err.name !== 'AbortError' && err.name !== 'APIUserAbortError') {
       send('claude:event', { id, type: 'error', message: 'Could not get an answer. Check your connection and Anthropic key.' });
     }
   } finally {

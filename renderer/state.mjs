@@ -4,7 +4,7 @@ export const $ = (id) => document.getElementById(id);
 // ---------- persisted state ----------
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }, // false: storage full
 };
 
 export const state = {

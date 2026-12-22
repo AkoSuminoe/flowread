@@ -1,11 +1,10 @@
-import { api, $, store, state, on } from './state.mjs';
+import { api, $, store, state, on, emit } from './state.mjs';
 import { setIcon, icon } from './icons.mjs';
 import { status, renderChrome } from './chrome.mjs';
 import * as follow from './follow.mjs';
 import { enterEdit } from './editor.mjs';
 import { openSettings, closeSettings } from './settings.mjs';
 import { ask, clearAssist } from './assistant.mjs';
-import { scheduleScroll } from './scroll-controller.mjs';
 import { bindInfo, accelLabel } from './shortcuts.mjs';
 
 let ghostActive = false;
@@ -27,15 +26,16 @@ export function hasOpenSelect() {
   return false;
 }
 
-export function closeOpenSelects(except = null) {
+export function closeOpenSelects(except = null, restoreFocus = false) {
   for (const inst of selectInstances) {
-    if (inst !== except && inst.isOpen()) inst.close(false);
+    if (inst !== except && inst.isOpen()) inst.close(restoreFocus);
   }
 }
 
 export function createSelect(btn, { onChange } = {}) {
   const wrap = btn.closest('.cselect');
   const list = document.getElementById(btn.getAttribute('aria-controls'));
+  for (const name of ['aria-label', 'aria-labelledby']) if (btn.hasAttribute(name)) list.setAttribute(name, btn.getAttribute(name));
   const valEl = btn.querySelector('.cselect-val');
   const icoEl = btn.querySelector('.cselect-ico');
   if (icoEl) setIcon(icoEl, 'chevronDown', { size: 14 });
@@ -427,6 +427,15 @@ export function setWindowState({ ghost, opacity }) {
   }
 }
 
+export function setMode(mode) {
+  state.mode = mode;
+  store.set('mode', mode);
+  renderChrome();
+  emit('mode');
+  if (mode === 'follow') emit('view');
+  else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
+}
+
 // ---------- Window-focused reading shortcuts ----------
 function isInteractiveTarget(el) {
   if (!el || el === document.body || el === document.documentElement) return false;
@@ -504,12 +513,7 @@ export function initControls(cfg) {
   // Assist bar actions.
   $('btnAssistAsk').onclick = () => ask();
   $('btnAssistClear').onclick = () => clearAssist();
-  $('btnAssistFollow').onclick = () => {
-    state.mode = 'follow';
-    store.set('mode', 'follow');
-    renderChrome();
-    scheduleScroll(true);
-  };
+  $('btnAssistFollow').onclick = () => setMode('follow');
   $('btnGhostAssist').onclick = () => api.ghost.set(true);
   $('btnSettingsAssist').onclick = () => (state.panel === 'settings' ? closeSettings() : openSettings());
 

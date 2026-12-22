@@ -1,11 +1,12 @@
 import { api, $, state, on } from './state.mjs';
 import { status } from './chrome.mjs';
+import { manualScroll } from './scroll-controller.mjs';
 
 const MAX_LINES = 500;
 const finals = [];
 let autoScrollTranscript = true;
-let currentAskId = null;
-let expectingStart = false;
+let askCount = 0;
+let currentAskId = null; // only events of this question are shown
 let lastSig = null;
 
 function handleTranscript(text, isFinal) {
@@ -65,37 +66,20 @@ export function ask() {
   wrap.hidden = false;
   a.className = 'thinking';
   a.textContent = 'Thinking…';
-  expectingStart = true;
-  currentAskId = null;
-  api.claude.ask(lines);
+  currentAskId = ++askCount;
+  api.claude.ask(lines, currentAskId);
 }
 
 api.claude.onEvent((ev) => {
-  if (!ev) return;
-  const wrap = $('answerWrap');
+  if (!ev || currentAskId === null || ev.id !== currentAskId) return;
   const a = $('answer');
 
-  if (ev.type === 'start') {
-    if (!expectingStart) return;
-    expectingStart = false;
-    currentAskId = ev.id;
-    wrap.hidden = false;
-    a.className = 'thinking';
-    a.textContent = 'Thinking…';
-    return;
-  }
-
   if (ev.type === 'error') {
-    if (!expectingStart && (currentAskId === null || (ev.id !== undefined && ev.id !== currentAskId))) return;
-    expectingStart = false;
     currentAskId = null;
-    wrap.hidden = false;
     a.className = 'error';
     a.textContent = ev.message ? `Claude error: ${ev.message}` : 'Claude request failed.';
     return;
   }
-
-  if (currentAskId === null || ev.id !== currentAskId) return;
 
   if (ev.type === 'delta') {
     if (a.classList.contains('thinking')) {
@@ -114,7 +98,6 @@ api.claude.onEvent((ev) => {
 });
 
 export function clearAssist() {
-  expectingStart = false;
   currentAskId = null;
   api.claude.cancel();
 
@@ -143,6 +126,6 @@ export function scrollActive(dir) {
       autoScrollTranscript = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     }, 300);
   } else {
-    $('follow').scrollBy({ top: step, behavior });
+    manualScroll(step);
   }
 }

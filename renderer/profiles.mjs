@@ -102,16 +102,10 @@ export const toggleProfile = () => switchProfile(requested === 'stand' ? 'sit' :
 
 async function runSwitchProfile(name) {
   if (state.profile === name) return;
-  const expanded = !!(state.panel || state.editing);
-
   if (state.profile) {
-    const outgoing = { ...(profiles[state.profile] || {}), ...viewSnapshot() };
-    if (!expanded) outgoing.bounds = await api.win.getBounds();
-    profiles[state.profile] = outgoing;
+    profiles[state.profile] = { ...viewSnapshot(), bounds: await api.win.getBounds() };
   } else if (!profiles.sit) {
-    const base = { ...viewSnapshot() };
-    if (!expanded) base.bounds = await api.win.getBounds();
-    profiles.sit = base;
+    profiles.sit = { ...viewSnapshot(), bounds: await api.win.getBounds() };
   }
 
   const p = profiles[name] || PROFILE_DEFAULTS[name] || viewSnapshot();
@@ -134,10 +128,8 @@ async function runSwitchProfile(name) {
   syncViewControls();
   renderProfile();
 
-  if (!expanded) {
-    if (p.bounds) await api.win.setBounds(p.bounds);
-    else if (name === 'stand') await placeUnderCamera();
-  }
+  if (p.bounds) await api.win.setBounds(p.bounds);
+  else if (name === 'stand') await placeUnderCamera();
 
   status(`Profile: ${PROFILE_LABEL[name]}`, { info: true, ms: 1500 });
 }
@@ -155,7 +147,7 @@ export async function placeUnderCamera() {
   const height = Math.round(Math.max(220, window.screen.availHeight * 0.3));
   await api.win.underCamera(width, height);
 
-  if (state.profile && !state.panel && !state.editing) {
+  if (state.profile) {
     profiles[state.profile] = { ...(profiles[state.profile] || {}), ...viewSnapshot(), bounds: await api.win.getBounds() };
     store.set('profiles', JSON.stringify(profiles));
   }

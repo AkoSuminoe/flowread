@@ -71,6 +71,7 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     },
     connected: () => until(() => sock && sock.readyState === 1, 'speech connection'),
+    listening: () => !!sock && sock.readyState === 1,
     dropSpeech: () => { const s = sock; sock = null; s.terminate(); },
     pointer: () => page.evaluate(() => { const e = document.querySelector('#follow .w.cur'); return e ? [...document.querySelectorAll('#follow .w')].indexOf(e) : -1; }),
     word: (i) => page.locator('#follow .w').nth(i),

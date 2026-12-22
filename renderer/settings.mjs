@@ -1,9 +1,8 @@
-import { api, $, store, state, doc, on } from './state.mjs';
+import { api, $, store, state, doc, on, emit } from './state.mjs';
 import { status, renderChrome, expandWindow, restoreWindow } from './chrome.mjs';
 import { applyView, renderProfile, switchProfile, placeUnderCamera } from './profiles.mjs';
 import { paraStarts, updateSlideSummary, setSlideMode, enterMarking, leaveMarking } from './slides.mjs';
-import { scheduleScroll } from './scroll-controller.mjs';
-import { enterEdit, leaveEdit, loadScript } from './editor.mjs';
+import { enterEdit, leaveEdit, loadScript, openScriptFile } from './editor.mjs';
 import * as follow from './follow.mjs';
 import { startAudio } from './audio-session.mjs';
 import { clearBindMsg, refreshBindings, stopCapture } from './shortcuts.mjs';
@@ -115,7 +114,7 @@ export async function openSettings() {
   ensureSelects();
   if (state.marking) leaveMarking();
   state.panel = 'settings';
-  if (state.editing) leaveEdit();
+  if (state.editing && !leaveEdit()) { state.panel = null; return; } // draft not saved: stay in the editor
   expandWindow();
   renderChrome();
   syncViewControls();
@@ -135,7 +134,7 @@ export function closeSettings() {
   state.panel = null;
   renderChrome();
   restoreWindow();
-  scheduleScroll(true);
+  emit('view');
 }
 
 // ---------- Capture protection ----------
@@ -148,8 +147,10 @@ function renderCaptureStatus(cap) {
   if (!sw || !out || !txt) return;
 
   sw.disabled = cap.supported === false;
-  sw.setAttribute('aria-checked', cap.enabled ? 'true' : 'false');
-  out.textContent = cap.enabled ? 'On' : 'Off';
+  // "On" only when Windows confirmed it.
+  const active = cap.enabled && cap.state !== 'unsupported';
+  sw.setAttribute('aria-checked', active ? 'true' : 'false');
+  out.textContent = !cap.enabled ? 'Off' : ({ on: 'On', unsupported: 'Not available', failed: 'Not working' }[cap.state] || 'Not confirmed');
   txt.dataset.state = cap.state || 'off';
 
   if (cap.message) {
@@ -185,13 +186,16 @@ async function refreshDisplays() {
   selDisplay.setOptions(opts, cur ? String(cur.id) : '');
 }
 
+let micRefresh = 0;
 export async function refreshMics() {
   ensureSelects();
+  const turn = ++micRefresh;
   let devices = [];
   try {
     devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   } catch { /* ignore */ }
 
+  if (turn !== micRefresh) return; // a newer refresh is on its way
   const opts = [{ value: 'mic:', label: 'Default microphone' }];
   devices.forEach((d, i) => {
     if (d.deviceId === 'default') return;
@@ -200,8 +204,8 @@ export async function refreshMics() {
   opts.push({ value: 'system', label: 'System audio (all desktop sound)' });
 
   const desired = state.source === 'system' ? 'system' : 'mic:' + state.micId;
-  const match = opts.some((o) => o.value === desired) ? desired : 'mic:';
-  selMic.setOptions(opts, match);
+  if (!opts.some((o) => o.value === desired)) opts.push({ value: desired, label: 'Selected microphone (disconnected)' });
+  selMic.setOptions(opts, desired);
 }
 
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
@@ -349,11 +353,7 @@ $('btnBuiltin').onclick = async () => {
   if (r.ok) loadScript(r.text, r.name);
   else status('Could not load sample script: ' + (r.error || 'unknown error'), { ms: 5000 });
 };
-$('btnOpen').onclick = async () => {
-  const r = await api.script.openFile();
-  if (r.ok) loadScript(r.text, r.name);
-  else if (!r.canceled) status('Could not open file: ' + (r.error || 'unknown error'), { ms: 5000 });
-};
+$('btnOpen').onclick = openScriptFile;
 $('btnEdit').onclick = () => enterEdit();
 $('btnMark').onclick = () => {
   if (!doc.words.length) {
@@ -392,6 +392,7 @@ const TAB_ALIAS = { view: 'appearance' };
 const tabButtons = [...document.querySelectorAll('#tabs [role="tab"]')];
 
 function showTab(rawName, moveFocus = false) {
+  if (state.capturing) stopCapture();
   let name = TAB_ALIAS[rawName] || rawName;
   if (!document.querySelector(`#settings .pane[data-pane="${name}"]`)) name = 'appearance';
   if (selHighlight) closeOpenSelects();

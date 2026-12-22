@@ -196,7 +196,9 @@ function renderBindings() {
     rest.forEach((id) => bindRow(list, id, ACTION_LABELS[id] || id));
   }
 
-  if (doc.slides.length) {
+  // Shortcuts for slides this script does not have still hold their keys: keep them removable.
+  const beyond = Object.keys(bindInfo.values).filter((id) => bindInfo.values[id] && id.startsWith('goto-slide:') && +id.slice(11) > doc.slides.length).sort((a, b) => a.slice(11) - b.slice(11));
+  if (doc.slides.length || beyond.length) {
     group('Jump to a specific slide');
     doc.slides.forEach((s, i) => {
       const name = s.name
@@ -204,6 +206,7 @@ function renderBindings() {
         : (s.head ? ` · ${s.head.title.replace(/^\d+\s*·\s*/, '').replace(/\s*·\s*~.*$/, '')}` : '');
       bindRow(list, `goto-slide:${i + 1}`, `Slide ${i + 1}${name}`);
     });
+    beyond.forEach((id) => bindRow(list, id, `Slide ${id.slice(11)} (not in this script)`));
   }
 }
 
@@ -327,7 +330,7 @@ window.addEventListener('keydown', (e) => {
   if (hasOpenSelect()) {
     e.preventDefault();
     e.stopPropagation();
-    closeOpenSelects();
+    closeOpenSelects(null, true);
     return;
   }
   if (isRenamingSlide()) {
