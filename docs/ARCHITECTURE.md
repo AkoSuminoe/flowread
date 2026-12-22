@@ -16,7 +16,7 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 | Following and scrolling | `renderer/tracker.mjs`, `text-normalize.mjs`, `follow.mjs`, `playback.mjs`, `scroll-controller.mjs` |
 | Audio and speech | `renderer/audio-session.mjs`, `stt/` |
 | Interface | `index.html`, `styles/`, `renderer/chrome.mjs`, `controls.mjs`, `icons.mjs`, `reader-view.mjs`, `slides.mjs`, `editor.mjs`, `settings.mjs`, `shortcuts.mjs`, `assistant.mjs`, `profiles.mjs` |
-| Main process | `main.js`, `main/`, `preload.js` |
+| Main process | `main.js`, `main/`, `preload.js`; the wheel over other apps: `main/global-scroll.js` |
 | Updates | `main/updater/`, `renderer/updates.mjs`, `build/installer.nsh` |
 | Releases | `scripts/release/`, `.github/workflows/`, `build.bat`, `release.bat` |
 | Tests | `tests/unit/`, `tests/sim/`, `tests/e2e/` |
@@ -35,7 +35,7 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 
 ## `renderer/follow.mjs`
 The only module that changes `doc.pointer`.
-`handleTranscript(ev)`, `scriptLoaded({ restore })`, `jumpTo(i)`, `nudge(n)`, `restart()`, `prevSentence()`, `nextSentence()`, `undoJump()`, `togglePlay()`, `startCountdown()`, `setPacing('voice'|'timed')`, `setWpm(n)`, `getPlayback()`.
+`handleTranscript(ev)`, `scriptLoaded({ restore })`, `jumpTo(i)`, `nudge(n)`, `restart()`, `prevSentence()`, `nextSentence()`, `undoJump()`, `togglePlay()`, `startCountdown()`, `setPacing('voice'|'timed'|'scroll')`, `setWpm(n)`, `getPlayback()`.
 - Voice pacing is `running` at launch, as in v1. Paused ignores speech. Timed pacing starts `ready` and needs no microphone.
 - Persists `position` as `{ hash, pointer }`; restored only when the script hash matches.
 
@@ -45,7 +45,10 @@ The only module that changes `doc.pointer`.
 `update` returns `{ pointer, changed, reason, status }`.
 
 ## `renderer/scroll-controller.mjs`
-The only module that sets `scrollTop` on `#follow`. `scheduleScroll(instant = false)` keeps the current word's line on the reading line; `manualScroll(deltaPx)`; `isManual()`.
+The only module that sets `scrollTop` on `#follow`. `scheduleScroll(instant = false)` keeps the current word's line on the reading line; `manualScroll(deltaPx)`; `isManual()`. `wheelStep(notches)` turns wheel steps into pixels and `glideBox(box, deltaPx)` glides any other list. A jump ends a glide.
+
+## `main/global-scroll.js`
+Sends `command wheel <notches>` while the keys in `settings.scrollKey` are held. The low-level mouse hook exists only during that time and swallows the wheel, so the app under the pointer stays still. The mark beside the pointer is its own window with the same capture protection; when Windows does not confirm the protection, it is not shown.
 Reading line position: `readingRatio()` returns `{ top: 0.12, upper: 0.26, center: 0.5 }[state.focusPos]`.
 It relies on reader-view for `wordBox(i)`.
 

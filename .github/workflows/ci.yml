@@ -28,9 +28,9 @@ jobs:
       - run: npm test
       - run: npm run test:sim
       - run: npm run test:e2e -- reading robust timed ui updates window
-      - name: Test real screen capture (optional, needs supported graphics and ffmpeg)
+      - name: Test real screen capture and the global wheel (optional, needs supported graphics, a desktop and ffmpeg)
         continue-on-error: true
-        run: npm run test:e2e -- capture
+        run: npm run test:e2e -- capture wheel
       - run: npm run dist -- --config.win.signExecutable=false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

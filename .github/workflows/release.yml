@@ -38,9 +38,9 @@ jobs:
       - run: npm test
       - run: npm run test:sim
       - run: npm run test:e2e -- reading robust timed ui updates window
-      - name: Test real screen capture (optional, needs supported graphics and ffmpeg)
+      - name: Test real screen capture and the global wheel (optional, needs supported graphics, a desktop and ffmpeg)
         continue-on-error: true
-        run: npm run test:e2e -- capture
+        run: npm run test:e2e -- capture wheel
       - name: Build both Windows apps
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
