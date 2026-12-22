@@ -342,11 +342,10 @@ function renderStatusBlock(st) {
       setActions([{ id: 'btnUpdReveal', primary: true }]);
     } else {
       const unsaved = hasUnsavedText();
-      const base = latest ? `FlowRead ${latest} is ready to install.` : 'Update is ready to install.';
-      const msg = unsaved ? `${base} Save or discard your script changes before restarting.` : base;
       const problem = st.error?.message || (result && !result.ok && result.message);
-      if (problem) renderStatusRow('alert', 'error', problem);
-      else renderStatusRow('checkCircle', 'ready', msg);
+      const base = problem || (latest ? `FlowRead ${latest} is ready to install.` : 'Update is ready to install.');
+      const msg = unsaved ? `${base} Save or discard your script changes before restarting.` : base;
+      renderStatusRow(problem ? 'alert' : 'checkCircle', problem ? 'error' : 'ready', msg);
       setActions([{ id: 'btnUpdInstall', primary: true, disabled: unsaved }]);
     }
     return;

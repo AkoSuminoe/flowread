@@ -34,7 +34,7 @@
     ${OrIf} ${isUpdated}
       Abort
     ${EndIf}
-    !insertmacro MUI_HEADER_TEXT "Shortcuts" "Choose how to open FlowRead."
+    !insertmacro MUI_HEADER_TEXT "Shortcuts" "FlowRead is always in the Start menu. You can add a desktop shortcut."
     nsDialogs::Create 1018
     Pop $0
     ${NSD_CreateCheckbox} 0 0 100% 14u "Create a desktop shortcut"
