@@ -59,8 +59,14 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
     command: (name, arg) => app.evaluate(({ BrowserWindow }, [n, a]) => BrowserWindow.getAllWindows()[0].webContents.send('command', n, a), [name, arg]),
     say: async (text, isFinal = false) => {
       await until(() => sock && sock.readyState === 1, 'speech connection');
+      // Wait until the renderer has handled this exact event, however busy the machine is.
+      const before = await page.evaluate(() => {
+        if (!window.speechCount) { window.speechCount = { n: 0 }; window.overlay.stt.onEvent((e) => { if (e.type === 'transcript') window.speechCount.n++; }); }
+        return window.speechCount.n;
+      });
       sock.send(JSON.stringify({ text, is_final: isFinal }));
-      await sleep(60);
+      await page.waitForFunction((n) => window.speechCount.n > n, before, { timeout: 4000 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     },
     connected: () => until(() => sock && sock.readyState === 1, 'speech connection'),
     dropSpeech: () => { const s = sock; sock = null; s.terminate(); },
