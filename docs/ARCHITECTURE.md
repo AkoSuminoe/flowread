@@ -9,6 +9,16 @@ Electron, plain JavaScript, no bundler. The page is loaded from `file://` and mu
 - `hash()` and word indices in `script-parser.mjs` must not change; saved slide marks depend on them.
 - Renderer never sees API keys. `sandbox`, `contextIsolation` stay on. CSP has no inline script.
 
+## Layout
+| Area | Files |
+|---|---|
+| State, startup, script format | `renderer/state.mjs`, `boot.mjs`, `script-parser.mjs` |
+| Following and scrolling | `renderer/tracker.mjs`, `text-normalize.mjs`, `follow.mjs`, `playback.mjs`, `scroll-controller.mjs` |
+| Audio and speech | `renderer/audio-session.mjs`, `stt/` |
+| Interface | `index.html`, `styles/`, `renderer/chrome.mjs`, `controls.mjs`, `icons.mjs`, `reader-view.mjs`, `slides.mjs`, `editor.mjs`, `settings.mjs`, `shortcuts.mjs`, `assistant.mjs`, `profiles.mjs` |
+| Main process | `main.js`, `main/`, `preload.js` |
+| Tests | `tests/unit/`, `tests/sim/`, `tests/e2e/` |
+
 ## Events (`on(name, fn)` / `emit(name, data)` from `state.mjs`)
 | Event | Data | Emitted by |
 |---|---|---|
