@@ -11,14 +11,16 @@ import { startAudio } from './audio-session.mjs';
 import { openSettings, closeSettings, refreshMics } from './settings.mjs';
 import { ACTION_LABELS, bindInfo, refreshBindings } from './shortcuts.mjs';
 import { initControls, showJumpDigits, setMode, setWindowState } from './controls.mjs';
+import { initUpdates } from './updates.mjs';
 
 // Commands from global shortcuts (main process).
 const COMMANDS = {
   state: setWindowState,
-  'toggle-mode': () => setMode(state.mode === 'follow' ? 'assist' : 'follow'),
-  'toggle-edit': () => (state.editing ? leaveEdit() : enterEdit()),
-  settings: () => (state.panel === 'settings' ? closeSettings() : openSettings()),
+  'toggle-mode': () => { if (!state.whatsNew) setMode(state.mode === 'follow' ? 'assist' : 'follow'); },
+  'toggle-edit': () => { if (!state.whatsNew) (state.editing ? leaveEdit() : enterEdit()); },
+  settings: () => { if (!state.whatsNew) (state.panel === 'settings' ? closeSettings() : openSettings()); },
   'mark-mode'() {
+    if (state.whatsNew) return;
     if (state.marking) { leaveMarking(); return; }
     if (state.panel) closeSettings();
     enterMarking();
@@ -83,6 +85,7 @@ async function boot() {
 
   if (!state.script.trim()) enterEdit();
   startAudio();
+  initUpdates(cfg);
 }
 
 boot();

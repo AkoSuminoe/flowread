@@ -43,24 +43,34 @@ function scheduleEditorMeta() {
   statsTimer = setTimeout(updateEditorMeta, 80);
 }
 
+export function hasUnsavedText() {
+  const ta = $('scriptInput');
+  return !!(state.editing && ta && ta.value !== state.script);
+}
+
 export function enterEdit() {
+  const already = state.editing;
   if (state.marking) leaveMarking();
   state.panel = null;
   state.editing = true;
   expandWindow();
   const ta = $('scriptInput');
-  ta.value = state.script;
+  if (!already) ta.value = state.script;
   updateEditorMeta();
   renderChrome();
+  emit('editor');
   setTimeout(() => ta.focus(), 50);
 }
 
 export function cancelEdit() {
   if (!state.editing) return;
+  const ta = $('scriptInput');
+  ta.value = state.script;
   state.editing = false;
-  $('scriptInput').blur();
+  ta.blur();
   renderChrome();
   restoreWindow();
+  emit('editor');
   emit('view');
 }
 
@@ -91,12 +101,15 @@ export function leaveEdit() {
     restoreWindow();
     emit('view');
   }
+  emit('editor');
   return true;
 }
 
 export function loadScript(text, name) {
   if (!saveScript(text)) return;
   state.script = text;
+  const ta = $('scriptInput');
+  if (ta) ta.value = text;
   if (state.editing) state.editing = false;
   state.panel = null;
   renderChrome();
@@ -106,9 +119,13 @@ export function loadScript(text, name) {
   onScriptChanged(true);
   status(`Loaded: ${name}`, { info: true, ms: 2500 });
   restartAudioIfListening();
+  emit('editor');
 }
 
-$('scriptInput').addEventListener('input', scheduleEditorMeta);
+$('scriptInput').addEventListener('input', () => {
+  scheduleEditorMeta();
+  emit('editor');
+});
 $('btnEditorSave').onclick = () => leaveEdit();
 $('btnEditorCancel').onclick = () => cancelEdit();
 // In the editor a file replaces the draft text only, so Cancel and Ctrl+Z still work.
@@ -126,6 +143,7 @@ export async function openScriptFile() {
   ta.setSelectionRange(0, 0);
   ta.scrollTop = 0;
   updateEditorMeta();
+  emit('editor');
   status(`${r.name} is in the editor. Save to use it, or Ctrl+Z to undo.`, { info: true, ms: 4000 });
 }
 $('btnEditorOpen').onclick = openScriptFile;

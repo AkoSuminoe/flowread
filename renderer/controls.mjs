@@ -407,6 +407,7 @@ export function setWindowState({ ghost, opacity }) {
       $('topBar').classList.remove('revealed');
       updateGhostLabel();
     }
+    emit('ghost', ghost);
   }
   if (typeof opacity === 'number' && Number.isFinite(opacity)) {
     const clamped = Math.max(0.2, Math.min(1, opacity));
@@ -442,7 +443,7 @@ function isInteractiveTarget(el) {
 }
 
 function onReadingKeydown(e) {
-  if (state.editing || state.panel || state.marking || state.choice || state.capturing) return;
+  if (state.editing || state.panel || state.marking || state.choice || state.capturing || state.whatsNew) return;
   if (state.mode !== 'follow' || hasOpenSelect()) return;
   if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
   if (isInteractiveTarget(e.target) || isInteractiveTarget(document.activeElement)) return;

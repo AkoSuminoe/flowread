@@ -1,4 +1,4 @@
-import { api, $, state, on } from './state.mjs';
+import { api, $, state, on, emit } from './state.mjs';
 
 let statusTimer = null;
 
@@ -44,14 +44,14 @@ on('capture', updateCaptureWarning);
 // Keep focus + real clicks enabled while any modal/editing UI is open.
 let interactive = false;
 export function syncInteractive() {
-  const need = !!(state.editing || state.panel || state.marking || state.choice || state.capturing);
+  const need = !!(state.editing || state.panel || state.marking || state.choice || state.capturing || state.whatsNew);
   if (need !== interactive) {
     interactive = need;
     api.setEditing(need);
   }
 }
 
-// Shared temporary window expansion for Settings and Editor.
+// Shared temporary window expansion for Settings, Editor and What's new.
 let windowExpanded = false;
 export function expandWindow() {
   if (!windowExpanded) {
@@ -61,15 +61,16 @@ export function expandWindow() {
 }
 
 export function restoreWindow() {
-  if (windowExpanded && !state.editing && state.panel !== 'settings') {
+  if (windowExpanded && !state.editing && state.panel !== 'settings' && !state.whatsNew) {
     windowExpanded = false;
     api.win.restore();
   }
 }
 
 export function renderChrome() {
-  const inSettings = !state.editing && state.panel === 'settings' && !state.marking;
-  const inEditor = state.editing;
+  const inWhatsNew = !!state.whatsNew;
+  const inSettings = state.panel === 'settings' && !state.marking;
+  const inEditor = state.editing && !inSettings && !state.marking;
   const inAssist = !inEditor && !state.panel && !state.marking && state.mode === 'assist';
   const inFollow = (!inEditor && !state.panel && state.mode === 'follow') || (state.marking && !inEditor);
 
@@ -83,9 +84,9 @@ export function renderChrome() {
   $('markBar').classList.toggle('on', state.marking);
   $('choice').classList.toggle('on', state.choice);
 
-  $('panel').classList.toggle('solid-surface', inSettings || inEditor);
-  $('topBar').classList.toggle('hidden-bar', inSettings || inEditor || state.marking);
-  $('progressBar').hidden = !inFollow || state.marking;
+  $('panel').classList.toggle('solid-surface', inSettings || inEditor || inWhatsNew);
+  $('topBar').classList.toggle('hidden-bar', inSettings || inEditor || state.marking || inWhatsNew);
+  $('progressBar').hidden = !inFollow || state.marking || inWhatsNew;
   $('slideLabel').hidden = !inFollow;
 
   $('followControls').hidden = !inFollow;
@@ -93,4 +94,5 @@ export function renderChrome() {
   $('assistBadge').classList.toggle('on', inAssist);
 
   syncInteractive();
+  emit('chrome');
 }
