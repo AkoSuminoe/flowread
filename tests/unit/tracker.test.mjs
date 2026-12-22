@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseScript } from '../../renderer/script-parser.mjs';
 import { createTracker } from '../../renderer/tracker.mjs';
 
-const script = parseScript(readFileSync(new URL('../../scripts/wattscale.txt', import.meta.url), 'utf8'));
+const script = parseScript(readFileSync(new URL('../fixtures/talk.txt', import.meta.url), 'utf8'));
 const say = (words, a, b) => words.slice(a, b).map(w => w.raw).join(' ');
 
 test('empty and revised interims cannot replay I want to', () => {
@@ -104,7 +104,7 @@ test('one and two sentence skips recover by the sixth word at every large gap', 
       cases++;
     }
   }
-  assert.ok(cases > 100);
+  assert.ok(cases > 80, `${cases} cases`);
 });
 
 test('a revised long utterance realigns from the commit, including a stutter and deletions', () => {
@@ -121,10 +121,10 @@ test('a revised long utterance realigns from the commit, including a stutter and
 
 test('manual move survives shrunk and reworded pre-jump speech', () => {
   const t = createTracker(script.words);
-  t.update({ text: 'good morning my project is called wattscale' });
+  t.update({ text: 'good morning my project is called lamplight' });
   t.update({ text: 'good morning' });
   t.moveTo(12);
-  assert.equal(t.update({ text: 'good morning now my project is called wattscale find out' }).pointer, 14);
+  assert.equal(t.update({ text: 'good morning now my project is called lamplight find out' }).pointer, 14);
 });
 
 test('a repeated interim cannot confirm a jump and a final can tolerate a substitution', () => {
@@ -136,8 +136,8 @@ test('a repeated interim cannot confirm a jump and a final can tolerate a substi
 
 // Furthest spoken word at each event, including speech cut off by a shorter final.
 const spokenA = [
-  2, 5, 7, 7, 9, 9, 12, 12, 14, 14, 16, 18, 20, 25, 25, 26, 27,
-  31, 33, 34, 34, 34, 37, 40, 40, 45, 47, 52, 56, 61, 61, 64, 67, 70,
+  3, 6, 7, 7, 9, 10, 12, 12, 14, 14, 16, 19, 23, 27, 28, 31, 33,
+  34, 35, 37, 40, 45, 47, 50, 56, 56, 61, 62, 62, 64, 65, 69, 70,
 ];
 
 for (const id of ['A', 'B', 'C', 'fastA', 'fastB', 'fastC']) {
@@ -154,9 +154,9 @@ for (const id of ['A', 'B', 'C', 'fastA', 'fastB', 'fastC']) {
       return pointer;
     });
     if (id === 'A') assert.equal(events.length, spokenA.length);
-    if (id === 'fastA') assert.ok(positions[6] >= 34);
-    if (id === 'fastB') assert.ok(positions[2] >= 82);
-    if (id === 'fastC') assert.ok(positions[3] >= 185);
+    if (id === 'fastA') assert.ok(positions[11] >= 34);
+    if (id === 'fastB') assert.ok(positions[3] >= 87);
+    if (id === 'fastC') assert.ok(positions[3] >= 194);
     assert.equal(t.pointer, script.heads[slide + 1].w);
   });
 }

@@ -1,0 +1,64 @@
+# 1 · Lamplight
+Good morning. My project is called **lamplight**.
+In short, I want to find out how a streetlight in winter behaves when we ask it to **save energy**, and where its **daylight information** comes from.
+First I will explain **the problem** and what I found in **the archive**.
+Then I will show what I want to **build**, how I will **test it**, and **my plan**.
+Let me start with the problem.
+
+# 2 · The problem
+Every village has streetlights, and most of them follow a clock on the wall of an office.
+The clock does not know about clouds, so on a dark afternoon in November the lights come on forty minutes too late.
+On a clear evening in June they come on too early and burn for nobody.
+A single lamp uses about ninety watts, which sounds small until you count nine hundred lamps along the coast road.
+The council pays for that mistake every night, and the people who walk home in the dark pay for it too.
+So the question is simple to say and hard to answer: when should a lamp decide for itself?
+
+# 3 · What others tried
+I read twelve reports from coastal towns, written between nineteen ninety eight and twenty twenty two.
+Four towns put a light sensor on every pole, and three of them removed the sensors within two years.
+Salt water reached the wiring, seagulls sat on the glass, and repairs cost more than the electricity they saved.
+Two towns switched off every second lamp after midnight.
+That saved money at once, but complaints doubled and the harbour asked for its lamps back.
+The most interesting report came from a small island with one sensor on the church roof and a radio link to every street.
+It worked well for a whole winter, and then the person who looked after it moved away.
+Nobody measured what happened next, and that is the gap I want to fill.
+
+# 4 · What I will build
+My system has three parts, and none of them is new.
+The first part is a weather station on the school roof that measures brightness once a minute.
+The second part is a small computer in the library that turns those readings into one decision for each street.
+The third part is a switch inside the cabinet that already controls the lamps.
+If the computer stops answering, the cabinet goes back to the old clock and nobody is left in the dark.
+I think that last rule matters more than any clever calculation.
+
+# 5 · How I will test it
+I will compare two streets that look alike, are equally long, and carry about the same traffic.
+One street keeps the old clock while the other listens to the weather station for eight weeks.
+After that they trade places, so a quiet week or a broken lamp cannot decide the result.
+I will record the energy used, the minutes of darkness, and every phone call the council receives.
+Before the trial begins I will write down which result would prove me wrong.
+If the new street saves less than ten percent, I will say that the idea failed.
+A friend who has never seen the project will check my numbers at the end.
+
+# 6 · What could go wrong
+Snow can cover the station and make noon look like midnight.
+For that reason the computer ignores any reading that changes faster than real clouds can move.
+The radio link may drop during a storm, which is exactly when people need the lamps most.
+In that case each cabinet remembers the last good decision for twenty minutes before it returns to the clock.
+There is also a human risk, because the fishing boats leave at four in the morning and nobody asked them yet.
+I have already arranged to meet the harbour master next Tuesday.
+
+# 7 · Plan
+January is for buying parts and asking permission from the school.
+In February I build the station and leave it running on my own balcony.
+March and April are for the first eight weeks on the coast road.
+In May the two streets trade places, and the students collect the second set of numbers.
+June is for writing, and I keep the last two weeks empty because something always goes wrong.
+The parts cost about three hundred pounds, and the library has offered the computer for free.
+
+# 8 · Closing
+A streetlight is the most ordinary machine in a village, and that is why I like it.
+Nobody notices it until the evening it does not come on.
+If this works, one cheap station can look after a whole coastline.
+If it fails, somebody else will at least know why.
+Thank you for listening, and I would be glad to hear your questions.
