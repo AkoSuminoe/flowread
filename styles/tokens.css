@@ -1,0 +1,100 @@
+:root {
+  /* Aperture palette */
+  --surface: #111215;
+  --surface-rgb: 17, 18, 21;
+  --raised: #181A1F;
+  --input: #0C0D10;
+  --border: #242730;
+  --border-strong: #343946;
+
+  --text: #F3F5F7;
+  --upcoming: #B8C0CC;
+  --read: #5E6673;
+  --faint: #3B404A;
+  --muted: #88909E;
+
+  --accent: #4FA8A8;
+  --accent-hover: #63BDBD;
+  --accent-ink: #0A1415;
+
+  --keyword: #D8C090;
+  --paused: #D4A15E;
+  --error: #D96B6B;
+
+  /* Typography */
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+
+  /* Radii (4px grid) */
+  --radius-lg: 10px;
+  --radius-md: 6px;
+  --radius-sm: 4px;
+
+  /* Dynamic reader tokens (updated by applyView / setWindowState) */
+  --fs: 26px;
+  --fw: 400;
+  --lh: 1.7;
+  --col: 34ch;
+  --text-opacity: 1;
+  --bg-opacity: 0.92;
+  --reading-ratio: 0.26;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--font-text);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Quiet scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
