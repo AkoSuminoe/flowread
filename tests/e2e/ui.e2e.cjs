@@ -86,7 +86,7 @@ suite([
   }],
   ['10,000 words render and follow quickly', { script: Array.from({ length: 1000 }, (_, i) => `Sentence ${i} has exactly ten words in it right here.`).join('\n') }, async (t) => {
     const ms = await t.page.evaluate(async () => { const { renderScript } = await import('./renderer/reader-view.mjs'); const a = performance.now(); renderScript(); document.body.offsetHeight; return performance.now() - a; });
-    console.log(`        render + layout: ${ms.toFixed(0)} ms`);
+    t.note(`render + layout: ${ms.toFixed(0)} ms`);
     assert.ok(ms < 600, `${ms} ms`);
     await t.say('sentence 0 has exactly ten words', true);
     assert.ok(await t.pointer() >= 5);

@@ -1,22 +1,27 @@
-const { session, desktopCapturer } = require('electron');
+const { session, desktopCapturer, screen } = require('electron');
+const { ctx, trusted, page } = require('./context');
 
 function setupMediaHandlers() {
   const ses = session.defaultSession;
-
-  ses.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === 'media' || permission === 'display-capture');
+  function allowed(wc, permission, details, audio) {
+    return wc === ctx.win?.webContents && trusted(wc?.mainFrame) && details?.isMainFrame !== false
+      && (!details?.requestingUrl || details.requestingUrl === page)
+      && (permission === 'display-capture' || (permission === 'media' && audio));
+  }
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const types = details?.mediaTypes;
+    callback(allowed(wc, permission, details, types?.length === 1 && types[0] === 'audio'));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission === 'media' || permission === 'display-capture');
+  ses.setPermissionCheckHandler((wc, permission, origin, details) =>
+    (origin === 'file://' || origin === 'file:///' || origin === page)
+    && allowed(wc, permission, details, details?.mediaType === 'audio'));
 
-  // getDisplayMedia() in the renderer lands here. We hand back the primary screen
-  // plus loopback (system) audio; the renderer immediately drops the video track.
-  ses.setDisplayMediaRequestHandler((_request, callback) => {
-    desktopCapturer.getSources({ types: ['screen'] })
-      .then((sources) => {
-        if (!sources.length) return callback({});
-        callback({ video: sources[0], audio: 'loopback' });
-      })
-      .catch(() => callback({}));
+  ses.setDisplayMediaRequestHandler(({ frame }, callback) => {
+    if (!trusted(frame)) return callback({});
+    desktopCapturer.getSources({ types: ['screen'] }).then(sources => {
+      const video = sources.find(s => s.display_id === String(screen.getPrimaryDisplay().id)) || sources[0];
+      callback(video && trusted(frame) ? { video, audio: 'loopback' } : {});
+    }, () => callback({}));
   });
 }
 

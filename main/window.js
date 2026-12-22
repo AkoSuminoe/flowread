@@ -3,6 +3,9 @@ const { BrowserWindow, screen } = require('electron');
 const { ROOT, ctx, send } = require('./context');
 const { OPACITY_MIN, saveSettings } = require('./settings-store');
 
+const { createCaptureProtection } = require('./capture-protection');
+let original = null;
+let capture;
 const DEFAULT_SIZE = { width: 900, height: 420 };
 
 function pushState() {
@@ -27,12 +30,12 @@ function fitsOn(b, display) {
 function initialBounds() {
   const displays = screen.getAllDisplays();
   const display = displays.find((d) => d.id === ctx.settings.displayId) || screen.getPrimaryDisplay();
-  if (fitsOn(ctx.settings.bounds, display)) return ctx.settings.bounds;
+  if (fitsOn(ctx.settings.bounds, display)) return clamp(ctx.settings.bounds, display.workArea);
   return topCenter(display, DEFAULT_SIZE.width, DEFAULT_SIZE.height);
 }
 
 function rememberBounds() {
-  if (!ctx.win || ctx.win.isDestroyed()) return;
+  if (original || !ctx.win || ctx.win.isDestroyed()) return;
   const b = ctx.win.getBounds();
   ctx.settings.bounds = b;
   ctx.settings.displayId = screen.getDisplayMatching(b).id;
@@ -52,7 +55,51 @@ function moveToDisplay(id) {
   return true;
 }
 
+function clamp(b, area) {
+  const width = Math.min(area.width, Math.max(260, Math.round(b.width)));
+  const height = Math.min(area.height, Math.max(140, Math.round(b.height)));
+  return {
+    x: Math.max(area.x, Math.min(b.x, area.x + area.width - width)),
+    y: Math.max(area.y, Math.min(b.y, area.y + area.height - height)),
+    width, height,
+  };
+}
+
+function expand(width, height) {
+  if (!ctx.win || ![width, height].every(Number.isFinite)) return null;
+  const b = ctx.win.getBounds();
+  const area = screen.getDisplayMatching(b).workArea;
+  if (!original) {
+    rememberBounds();
+    original = { b, area };
+  }
+  const next = clamp({ ...b, width: Math.max(width, b.width), height: Math.max(height, b.height) }, area);
+  ctx.win.setBounds(next);
+  return ctx.win.getBounds();
+}
+
+function restore() {
+  if (!ctx.win) return null;
+  if (original) {
+    const { b, area } = original;
+    const target = screen.getDisplayMatching(ctx.win.getBounds()).workArea;
+    const next = clamp({ ...b, x: b.x - area.x + target.x, y: b.y - area.y + target.y }, target);
+    ctx.win.setBounds(next);
+    ctx.win.setBounds(next);
+    original = null;
+    rememberBounds();
+  }
+  return ctx.win.getBounds();
+}
+
+function setCapture(on) {
+  ctx.settings.hideFromCapture = !!on;
+  saveSettings();
+  return capture.apply(!!on);
+}
+
 function createWindow() {
+  original = null;
   const b = initialBounds();
 
   ctx.win = new BrowserWindow({
@@ -78,25 +125,43 @@ function createWindow() {
     },
   });
 
-  // Exclude from capture BEFORE the window is ever shown.
-  // Windows: SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE); macOS: NSWindow.sharingType = none.
-  ctx.win.setContentProtection(true);
-  ctx.win.setAlwaysOnTop(true, 'screen-saver');
-  ctx.win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  ctx.win.setOpacity(ctx.settings.opacity);
+  const win = ctx.win;
+  const wc = win.webContents;
+  const protection = createCaptureProtection(win, value => send('capture:status', value));
+  capture = protection;
+  protection.apply(ctx.settings.hideFromCapture);
+  for (const event of ['show', 'hide', 'always-on-top-changed']) win.on(event, protection.schedule);
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  protection.schedule();
+  if (ctx.ghost) setGhost(true);
 
-  ctx.win.loadFile(path.join(ROOT, 'index.html'));
-  ctx.win.once('ready-to-show', () => {
-    ctx.win.showInactive(); // don't steal focus from PowerPoint
-    // Re-assert after show; some window managers reset these on first map.
-    ctx.win.setContentProtection(true);
-    ctx.win.setAlwaysOnTop(true, 'screen-saver');
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  for (const event of ['will-navigate', 'will-frame-navigate', 'will-attach-webview']) {
+    wc.on(event, e => e.preventDefault());
+  }
+  function resetRenderer() {
+    if (ctx.win !== win) return;
+    if (ctx.capturing) require('./bindings').setCapturing(false);
+    require('./ipc').stopStt();
+    require('./assistant').abortAssistant();
+    restore();
+    hover(false);
+  }
+  wc.on('render-process-gone', resetRenderer);
+  wc.on('did-start-loading', resetRenderer);
+  win.once('ready-to-show', () => {
+    win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    protection.schedule();
   });
-  let boundsTimer = null;
-  const onBounds = () => { clearTimeout(boundsTimer); boundsTimer = setTimeout(rememberBounds, 500); };
-  ctx.win.on('move', onBounds);
-  ctx.win.on('resize', onBounds);
-  ctx.win.on('closed', () => { ctx.win = null; });
+  win.on('move', rememberBounds);
+  win.on('resize', rememberBounds);
+  win.on('closed', () => {
+    protection.dispose();
+    if (ctx.win === win) ctx.win = null;
+  });
+  win.loadFile(path.join(ROOT, 'index.html'));
 }
 
 // ---------- window-level actions ----------
@@ -107,7 +172,14 @@ function toggleVisible() {
   else {
     ctx.win.showInactive();
     ctx.win.setAlwaysOnTop(true, 'screen-saver');
+    capture.schedule();
   }
+}
+
+function hover(over) {
+  if (!ctx.win || !ctx.ghost) return;
+  ctx.win.setIgnoreMouseEvents(!over, { forward: true });
+  capture.schedule();
 }
 
 function setGhost(on) {
@@ -115,17 +187,18 @@ function setGhost(on) {
   ctx.ghost = on;
   if (on) ctx.win.setIgnoreMouseEvents(true, { forward: true });
   else ctx.win.setIgnoreMouseEvents(false);
+  capture.schedule();
   pushState();
 }
 
 function setOpacity(v) {
-  if (!ctx.win) return;
+  if (!ctx.win || !Number.isFinite(v)) return;
   ctx.settings.opacity = Math.min(1, Math.max(OPACITY_MIN, v));
-  ctx.win.setOpacity(ctx.settings.opacity);
   saveSettings();
   pushState();
 }
 
 module.exports = {
+  expand, restore, hover, setCapture, getCapture: () => capture.get(),
   DEFAULT_SIZE, fitsOn, rememberBounds, moveToDisplay, createWindow, toggleVisible, setGhost, setOpacity,
 };

@@ -79,7 +79,7 @@ suite([
   }],
   ['the second monitor is remembered', {}, async (t) => {
     const list = await t.page.evaluate(() => window.overlay.displays.list());
-    if (list.length < 2) { console.log('        (one monitor, skipped)'); return; }
+    if (list.length < 2) { t.note('one monitor, skipped'); return; }
     const other = list.find((d) => !d.current);
     await t.page.evaluate((id) => window.overlay.displays.moveTo(id), other.id); await sleep(800);
     assert.equal((await t.page.evaluate(() => window.overlay.displays.list())).find((d) => d.current).id, other.id);

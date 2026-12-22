@@ -14,4 +14,10 @@ function send(channel, ...args) {
   if (ctx.win && !ctx.win.isDestroyed()) ctx.win.webContents.send(channel, ...args);
 }
 
-module.exports = { ROOT, ctx, send };
+const page = require('url').pathToFileURL(path.join(ROOT, 'index.html')).href;
+function trusted(frame) {
+  return !!frame && !!ctx.win && !ctx.win.isDestroyed()
+    && frame === ctx.win.webContents.mainFrame && frame.url === page;
+}
+
+module.exports = { ROOT, ctx, send, trusted, page };

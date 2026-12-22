@@ -36,7 +36,7 @@ async function launch({ profile, script, storage = {}, settings, env = {}, args 
   const app = await _electron.launch({
     executablePath: executablePath || require('electron'),
     args: [...(executablePath ? [] : [ROOT]), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...args],
-    env: childEnv, timeout: 15000,
+    env: childEnv, timeout: 8000,
   });
   const page = await app.firstWindow();
   const problems = [];

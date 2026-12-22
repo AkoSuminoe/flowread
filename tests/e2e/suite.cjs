@@ -1,23 +1,31 @@
 const { launch } = require('./harness.cjs');
 
-// Each test gets a fresh app. Failures are reported and do not stop the group.
-async function suite(tests) {
+const PARALLEL = 3;
+
+// Each test gets a fresh app and profile, so tests can run side by side. Failures do not stop the group.
+async function suite(tests, { parallel = PARALLEL } = {}) {
   let failed = 0;
-  for (const [name, opts, fn] of tests) {
+  const only = process.env.E2E_ONLY;
+  const queue = only ? tests.filter(([name]) => name.includes(only)) : [...tests];
+  const run = async ([name, opts, fn]) => {
     const started = Date.now();
     let t;
+    const lines = [];
     try {
       t = await launch(opts);
+      t.note = (s) => lines.push(`        ${s}`);
       await fn(t);
       if (t.problems.length) throw new Error(`Renderer errors: ${t.problems.join(' | ')}`);
-      console.log(`  pass  ${name} (${Date.now() - started} ms)`);
+      lines.unshift(`  pass  ${name} (${Date.now() - started} ms)`);
     } catch (err) {
       failed++;
-      console.log(`  FAIL  ${name}: ${err.message}`);
+      lines.unshift(`  FAIL  ${name}: ${err.message.split('\n').slice(0, 6).join(' ')}`);
     } finally {
       if (t) await t.close();
     }
-  }
+    console.log(lines.join('\n'));
+  };
+  await Promise.all(Array.from({ length: parallel }, async () => { while (queue.length) await run(queue.shift()); }));
   process.exit(failed ? 1 : 0);
 }
 

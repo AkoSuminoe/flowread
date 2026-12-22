@@ -1,134 +1,176 @@
-import { api, $, store, state, doc } from './state.mjs';
-import { status } from './chrome.mjs';
-import { followTranscript } from './tracker.mjs';
+import { api, store, state, doc, emit, on } from './state.mjs';
+import { handleTranscript } from './follow.mjs';
 import { onAssistTranscript } from './assistant.mjs';
 import { refreshMics } from './settings.mjs';
 
-let mediaStream = null;
-let displayStream = null;
-let recorder = null;
-let audioGen = 0;
-let listening = false;
+let active;
+let generation = 0;
 let retryDelay = 1000;
-let retryTimer = null;
-let sendChain = Promise.resolve();
+let retryTimer;
+let requested = false;
 
-function setDot(s) {
-  const d = $('dot');
-  d.classList.toggle('live', s === 'live');
-  d.classList.toggle('connecting', s === 'connecting');
+function report(status, message) {
+  emit('audio', { status, message });
 }
 
-// Technical words from the script, sent to Deepgram as keyterms so the tracker
-// doesn't lose its place on them (Kepler, k3s, gym-hpa, …).
-const TECH = ['wattscale', 'Kubernetes', 'HPA', 'Kepler', 'k3s', 'PPO', 'DQN', 'gym-hpa', 'Stable-Baselines3',
-  'Prometheus', 'SRE', 'SLA', 'SDGs', 'Q-learning', 'autoscaler', 'autoscaling', 'testbed', 'Azure'];
 function keyterms() {
-  const lower = state.script.toLowerCase();
-  const out = new Set(TECH.filter((t) => lower.includes(t.toLowerCase())));
-  for (const w of doc.words) {
-    const t = w.raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s$/, '');
-    if (!/\p{L}/u.test(t)) continue;
-    if (/\p{Lu}.*\p{Lu}/u.test(t) || /\d/.test(t) || /\p{L}-\p{L}/u.test(t)) out.add(t);
-    if (out.size >= 45) break;
+  const terms = new Set();
+  const names = new Set();
+  for (const { raw } of doc.words) {
+    const word = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/['’]s$/, '');
+    if (!word || word.length > 64) continue;
+    if (/\p{Lu}.*\p{Lu}|\p{N}|\p{L}-\p{L}/u.test(word)) terms.add(word);
+    else if (/^\p{Lu}\p{Ll}+/u.test(word)) names.add(word);
+    if (terms.size >= 45) break;
   }
-  return [...out];
+  return [...terms, ...names].slice(0, 45);
 }
 
-function stopAudio() {
-  audioGen++;
+function release() {
   clearTimeout(retryTimer);
-  listening = false;
-  if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* ignore */ } }
-  recorder = null;
-  for (const s of [mediaStream, displayStream]) if (s) s.getTracks().forEach((t) => t.stop());
-  mediaStream = displayStream = null;
-  doc.consumed = 0;
-  api.stt.stop();
-  setDot('off');
+  const session = active;
+  active = null;
+  if (!session) return;
+  const recorder = session.recorder;
+  if (recorder && recorder.state !== 'inactive') {
+    try { recorder.stop(); } catch { /* Tracks are stopped below. */ }
+  }
+  session.stream?.getTracks().forEach(track => track.stop());
+  if (session.started) api.stt.stop().catch(() => {});
+}
+
+export function stopAudio() {
+  requested = false;
+  release();
+  report('off');
 }
 
 export function restartAudioIfListening() {
-  if (listening || mediaStream) startAudio();
+  if (requested) return startAudio();
 }
 
-export async function startAudio() {
-  stopAudio();
-  const gen = audioGen;
-  setDot('connecting');
+function finish(session, message, quiet = false) {
+  if (active !== session) return;
+  release();
+  report(quiet ? 'off' : 'error', message);
+}
+
+async function acquire(session) {
+  if (state.source !== 'mic') {
+    const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    display.getVideoTracks().forEach(track => track.stop());
+    return new MediaStream(display.getAudioTracks());
+  }
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (state.micId) audio.deviceId = { exact: state.micId };
   try {
-    let stream;
-    if (state.source === 'mic') {
-      const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-      if (state.micId) audio.deviceId = { exact: state.micId };
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio });
-      } catch (err) {
-        if (!state.micId || !['OverconstrainedError', 'NotFoundError'].includes(err && err.name)) throw err;
-        state.micId = '';
-        store.set('micId', '');
-        status('Seçili mikrofon bulunamadı, varsayılan mikrofona geçildi', { ms: 5000 });
-        delete audio.deviceId;
-        stream = await navigator.mediaDevices.getUserMedia({ audio });
-      }
-    } else {
-      const ds = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      displayStream = ds;
-      ds.getVideoTracks().forEach((t) => t.stop());
-      const audioTracks = ds.getAudioTracks();
-      if (!audioTracks.length) throw new Error('Sistem sesi alınamadı');
-      stream = new MediaStream(audioTracks);
-    }
-    if (gen !== audioGen) { stream.getTracks().forEach((t) => t.stop()); return; }
-    mediaStream = stream;
-
-    const res = await api.stt.start({ keyterms: keyterms() });
-    if (gen !== audioGen) return;
-    if (!res.ok) throw new Error(res.error);
-
-    recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
-    recorder.ondataavailable = (e) => {
-      if (!e.data || !e.data.size || gen !== audioGen) return;
-      const blob = e.data;
-      // keep chunk order strict: the first chunk carries the WebM header
-      sendChain = sendChain.then(async () => {
-        const buf = new Uint8Array(await blob.arrayBuffer());
-        if (gen === audioGen) api.stt.send(buf);
-      }).catch(() => {});
-    };
-    recorder.start(250);
-    listening = true;
-    if (state.panel === 'settings') refreshMics();
+    return await navigator.mediaDevices.getUserMedia({ audio });
   } catch (err) {
-    setDot('off');
-    const msg = err && err.name === 'NotAllowedError'
-      ? (state.source === 'mic' ? 'Mikrofon izni reddedildi' : 'Sistem sesi izni reddedildi')
-      : (err && err.message) || String(err);
-    status(msg, { ms: 0 });
-    stopAudio();
+    if (active !== session || !audio.deviceId || !['OverconstrainedError', 'NotFoundError'].includes(err.name)) throw err;
+    state.micId = '';
+    store.set('micId', '');
+    delete audio.deviceId;
+    report('connecting', 'Switching to the default microphone.');
+    return navigator.mediaDevices.getUserMedia({ audio });
   }
 }
 
-function scheduleRestart(reason) {
-  if (!listening) return;
-  const gen = audioGen;
-  status(`${reason} — ${Math.round(retryDelay / 1000)} sn içinde yeniden bağlanıyor`, { ms: retryDelay + 500 });
-  setDot('connecting');
-  clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => { if (gen === audioGen) startAudio(); }, retryDelay);
-  retryDelay = Math.min(retryDelay * 2, 15000);
+function record(session) {
+  const recorder = session.recorder = new MediaRecorder(session.stream, { mimeType: 'audio/webm;codecs=opus' });
+  const failed = () => finish(session, 'Could not record audio.');
+  recorder.onerror = failed;
+  recorder.onstop = failed;
+  let pending = 0;
+  let bytes = 0;
+  let chain = Promise.resolve();
+  recorder.ondataavailable = ({ data }) => {
+    if (!data?.size || active !== session) return;
+    bytes += data.size;
+    if (++pending > 40 || bytes > 512 * 1024) return finish(session, 'Audio processing fell behind.');
+    // The WebM header must reach the service before any later chunks.
+    chain = chain.then(async () => {
+      if (active !== session) return;
+      const buffer = await data.arrayBuffer();
+      if (active === session) api.stt.send(new Uint8Array(buffer));
+      pending--;
+      bytes -= data.size;
+    }).catch(failed);
+  };
+  recorder.start(250);
 }
 
-api.stt.onEvent((ev) => {
+function timed() {
+  return state.pacing === 'timed' && state.mode === 'follow';
+}
+
+export async function startAudio() {
+  requested = true;
+  release();
+  previousTimed = timed();
+  if (previousTimed) return report('off');
+  const session = active = { id: ++generation };
+  report('connecting');
+  try {
+    const config = await api.getConfig();
+    if (active !== session) return;
+    if (config.sttProvider === 'deepgram' && config.keys.deepgram === 'none') {
+      return finish(session, 'Add a Deepgram key for voice pacing.', true);
+    }
+    const stream = await acquire(session);
+    if (active !== session) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    session.stream = stream;
+    const tracks = stream.getAudioTracks();
+    if (!tracks.length || tracks.some(track => track.readyState === 'ended')) {
+      return finish(session, 'No audio input is available.', true);
+    }
+    for (const track of tracks) track.onended = () => finish(session, 'Audio input ended.', true);
+    session.started = true;
+    const result = await api.stt.start({ keyterms: keyterms(), session: session.id });
+    if (active !== session) return;
+    if (!result.ok) return finish(session, result.error);
+    record(session);
+    if (state.panel === 'settings') refreshMics();
+  } catch (err) {
+    if (active !== session) return;
+    if (err.name === 'NotAllowedError') return finish(session, 'Audio permission was denied.', true);
+    finish(session, session.started ? 'Could not start recording.' : 'No audio input is available.', !session.started);
+  }
+}
+
+let previousTimed = timed();
+function updatePacing() {
+  const next = timed();
+  if (previousTimed === next) return;
+  previousTimed = next;
+  restartAudioIfListening();
+}
+
+on('playback', updatePacing);
+api.onCommand(name => {
+  if (name === 'toggle-mode') setTimeout(updatePacing, 0);
+});
+
+api.stt.onEvent(ev => {
+  if (ev.state === 'key-changed') return restartAudioIfListening();
+  if (!active?.started || (ev.session != null && ev.session !== active.id)) return;
   if (ev.type === 'status') {
-    if (ev.state === 'open') { setDot('live'); $('status').classList.remove('show'); }
-    else if (ev.state === 'error') status(ev.message || 'Konuşma tanıma hatası', { ms: 6000 });
-    else if (ev.state === 'closed') scheduleRestart(ev.message || 'Konuşma tanıma bağlantısı koptu');
+    if (ev.fatal) return finish(active, ev.message);
+    if (ev.state === 'open') report('live');
+    if (ev.state === 'error') report('error', ev.message);
+    if (ev.state === 'closed') {
+      release();
+      retryTimer = setTimeout(startAudio, retryDelay);
+      retryDelay = Math.min(15000, retryDelay * 2);
+      report('connecting', 'Reconnecting to speech recognition.');
+    }
     return;
   }
   if (ev.type !== 'transcript') return;
   retryDelay = 1000;
-  if (!state.editing && !state.marking && state.mode === 'follow') followTranscript(ev.text, ev.isFinal);
-  else if (ev.isFinal) doc.consumed = 0;
-  onAssistTranscript(ev.text, ev.isFinal); // transcript is kept in both modes
+  emit('transcript', { text: ev.text, isFinal: ev.isFinal });
+  if (!state.editing && !state.marking && state.mode === 'follow') handleTranscript(ev);
+  onAssistTranscript(ev.text, ev.isFinal);
 });

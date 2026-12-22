@@ -7,11 +7,11 @@ const { toggleVisible, setGhost, setOpacity } = require('./window');
 let uIOhook = null;
 try { ({ uIOhook } = require('uiohook-napi')); } catch { uIOhook = null; }
 
-const HOTKEY_PREFIX = process.env.HOTKEY_PREFIX || 'CommandOrControl+Alt';
+const prefix = () => process.env.HOTKEY_PREFIX || ctx.settings.hotkeyPrefix;
 
 function hotkeyLabel() {
   const mac = process.platform === 'darwin';
-  return HOTKEY_PREFIX
+  return prefix()
     .replace(/CommandOrControl|CmdOrCtrl/g, mac ? 'Cmd' : 'Ctrl')
     .replace(/Control/g, 'Ctrl')
     .replace(/Option/g, 'Alt');
@@ -23,6 +23,14 @@ const cmd = (name, arg) => () => send('command', name, arg);
 
 // id -> [default key (after prefix), handler]
 const ACTIONS = {
+  'play-pause': ['Enter', cmd('play-pause')],
+  countdown: ['3', cmd('countdown')],
+  'prev-sentence': ['B', cmd('prev-sentence')],
+  'next-sentence': ['N', cmd('next-sentence')],
+  'undo-jump': ['Z', cmd('undo-jump')],
+  'toggle-pacing': ['A', cmd('toggle-pacing')],
+  'speed-down': [',', cmd('speed', -10)],
+  'speed-up': ['.', cmd('speed', 10)],
   'toggle-visible': ['H', () => toggleVisible()],
   'toggle-mode': ['T', cmd('toggle-mode')],
   'toggle-edit': ['E', cmd('toggle-edit')],
@@ -51,7 +59,7 @@ const ACTIONS = {
 const GOTO_PREFIX = 'goto-slide:';
 
 function defaultBinding(id) {
-  return ACTIONS[id] ? `${HOTKEY_PREFIX}+${ACTIONS[id][0]}` : null;
+  return ACTIONS[id] ? `${prefix()}+${ACTIONS[id][0]}` : null;
 }
 
 function effectiveBindings() {
@@ -130,7 +138,7 @@ function updateMouseHook() {
     if (need && !hookRunning) { uIOhook.start(); hookRunning = true; hookError = null; }
     else if (!need && hookRunning) { uIOhook.stop(); hookRunning = false; }
   } catch (err) {
-    hookError = err.message || String(err);
+    hookError = 'Could not enable mouse shortcuts.';
     for (const id of mouseMap.values()) failures.add(id);
   }
 }
@@ -203,13 +211,14 @@ function bindingsInfo() {
     defaults,
     failures: [...failures],
     mouseAvailable: !!uIOhook && !hookError,
-    mouseError: uIOhook ? hookError : 'uiohook-napi yüklenemedi',
+    mouseError: uIOhook ? hookError : 'Mouse shortcuts are unavailable.',
   };
 }
 
 // Returns the same shapes the settings panel expects.
 function setBinding(id, accel) {
-  if (!ACTIONS[id] && !String(id).startsWith(GOTO_PREFIX)) return { ok: false, error: 'Bilinmeyen eylem' };
+  if (typeof id !== 'string' || (!Object.hasOwn(ACTIONS, id) && !/^goto-slide:\d+$/.test(id))
+    || (accel != null && (typeof accel !== 'string' || accel.length > 128))) return { ok: false, error: 'Invalid action or shortcut.' };
   if (accel === '__default__') accel = undefined;
   const target = accel === undefined ? defaultBinding(id) : accel;
   if (target) {
