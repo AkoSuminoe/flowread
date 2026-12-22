@@ -1,0 +1,1774 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:">
+<title>Presenter Notes</title>
+<style>
+  :root {
+    --fs: 26px;
+    --lh: 1.7;
+    --col: 34ch;
+    --panel: rgba(15, 15, 20, 0.88);
+    --line: rgba(255, 255, 255, 0.08);
+    --text: #e8e8ee;
+    --muted: #8a8a96;
+    --read: rgba(120, 200, 140, 0.55);
+    --cur-bg: rgba(255, 214, 10, 0.92);
+    --cur-fg: #141414;
+    --key: #ffe58a;
+    --accent: #6cb6ff;
+    --answer: #9fe3a8;
+    --danger: #ff8f80;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: transparent;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    user-select: none;
+  }
+  button, select, input { font: inherit; }
+  #panel {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    background: var(--panel);
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+
+  /* ---------- top bar (drag handle) ---------- */
+  #bar {
+    -webkit-app-region: drag;
+    flex: 0 0 30px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 6px 0 10px;
+    font-size: 11px; letter-spacing: 0.04em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  #bar .left { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  #bar .right { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+  #hint { overflow: hidden; text-overflow: ellipsis; opacity: 0.75; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; transition: background .3s; flex: none; }
+  .dot.live { background: #ff4d4d; box-shadow: 0 0 6px #ff4d4d; }
+  .dot.connecting { background: #e0a030; }
+  #modeLabel { color: var(--text); font-weight: 600; }
+  #slideLabel { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  #slideLabel:empty { display: none; }
+  .badge {
+    display: none; padding: 1px 5px; border-radius: 4px;
+    font-size: 10px; font-weight: 600;
+    background: rgba(255,255,255,0.1); color: var(--text);
+  }
+  .badge.on { display: inline-block; }
+  #jumpBadge { background: var(--accent); color: #0b1a2a; font-size: 12px; }
+  #profileBadge { background: rgba(108, 182, 255, 0.22); color: var(--text); }
+  .seg { display: inline-flex; border: 1px solid rgba(255,255,255,0.16); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 14px; font-size: 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid rgba(255,255,255,0.16); }
+  .seg button.on { background: var(--accent); color: #0b1a2a; font-weight: 600; }
+  #gear {
+    -webkit-app-region: no-drag;
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 15px; line-height: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer;
+  }
+  #gear:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+
+  #status {
+    flex: 0 0 auto;
+    max-height: 0; overflow: hidden;
+    font-size: 12px; padding: 0 10px;
+    color: #ffb4a8; background: rgba(255, 80, 60, 0.08);
+    transition: max-height .25s ease, padding .25s ease;
+  }
+  #status.show { max-height: 60px; padding: 4px 10px; }
+  #status.info { color: var(--text); background: rgba(108, 182, 255, 0.12); }
+
+  #markBar {
+    display: none; flex: 0 0 auto;
+    align-items: center; gap: 10px; justify-content: space-between;
+    padding: 6px 10px; font-size: 12px;
+    background: rgba(108, 182, 255, 0.14); color: var(--text);
+    border-bottom: 1px solid var(--line);
+  }
+  #markBar.on { display: flex; }
+
+  /* ---------- views ---------- */
+  .view { flex: 1 1 auto; min-height: 0; display: none; }
+  .view.active { display: flex; }
+
+  /* Script follow */
+  #follow {
+    position: relative; z-index: 0;
+    display: block;
+    overflow-y: auto;
+    /* text sits in a centred column of --col characters, so the eyes don't sweep sideways */
+    --side: max(18px, calc((100% - var(--col)) / 2));
+    padding: 14px var(--side) 60vh;
+    font-size: var(--fs);
+    line-height: var(--lh);
+    word-wrap: break-word;
+  }
+  #follow:not(.active) { display: none; }
+  #lineMarker {
+    position: absolute; left: calc(var(--side) - 12px); right: calc(var(--side) - 12px); z-index: -1;
+    background: rgba(255, 255, 255, 0.07);
+    border-left: 3px solid var(--cur-bg);
+    border-radius: 6px;
+    pointer-events: none;
+    transition: top .25s ease, height .25s ease;
+    display: none;
+  }
+  .w {
+    border-radius: 4px;
+    padding: 0 1px;
+    transition: color .25s ease, background-color .25s ease, opacity .25s ease;
+  }
+  .w.key { color: var(--key); font-weight: 700; }
+  #follow[data-read="dim"] .w.read { color: var(--read); }
+  #follow[data-read="faint"] .w.read { opacity: 0.22; }
+  #follow[data-read="hide"] .w.read { opacity: 0.05; }
+  .w.cur { background: var(--cur-bg); color: var(--cur-fg); opacity: 1; }
+  #follow .empty { color: var(--muted); font-size: 14px; }
+  #follow:not(.marking) .w { cursor: default; }
+  #follow.marking .w { cursor: pointer; }
+  #follow.marking .w:hover { outline: 2px dashed var(--accent); outline-offset: 1px; }
+
+  .slide-head {
+    margin: 0.9em 0 0.2em;
+    font-size: 13px; line-height: 1.4; letter-spacing: 0.02em;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+    cursor: pointer;
+  }
+  .slide-head:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+  .sbadge {
+    display: inline-block; vertical-align: middle;
+    margin-right: 6px; padding: 1px 7px;
+    font-size: 12px; line-height: 1.5; font-weight: 700; letter-spacing: 0.02em;
+    border-radius: 999px;
+    background: var(--accent); color: #0b1a2a;
+    cursor: pointer;
+  }
+  .sbadge.cur { background: var(--cur-bg); color: var(--cur-fg); }
+  .sbadge input {
+    font-size: 12px; width: 140px; border: 0; outline: 0; border-radius: 4px; padding: 0 4px; margin-left: 4px;
+  }
+
+  /* Slide choice card */
+  #choice {
+    display: none;
+    position: absolute; inset: 40px 16px auto 16px; z-index: 5;
+    padding: 14px 16px; border-radius: 10px;
+    background: rgba(28, 30, 38, 0.98); border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    font-size: 13px;
+  }
+  #choice.on { display: block; }
+  #choice h4 { margin: 0 0 4px; font-size: 14px; }
+  #choice p { margin: 0 0 10px; color: var(--muted); }
+  #choice .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .btn {
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 7px;
+    background: rgba(255,255,255,0.06); color: var(--text);
+    padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1a2a; font-weight: 600; }
+  .btn.small { padding: 2px 7px; font-size: 11px; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+
+  /* Editor */
+  #editor { padding: 8px; }
+  #editor textarea {
+    flex: 1; width: 100%; height: 100%;
+    resize: none; outline: none;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--text);
+    font: inherit; font-size: 15px; line-height: 1.55;
+    padding: 10px 12px;
+    user-select: text;
+  }
+  #editor textarea::placeholder { color: #5d5d68; }
+
+  /* Settings */
+  #settings { flex-direction: column; font-size: 13px; user-select: text; }
+  #tabs {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 2px;
+    padding: 6px 10px 0; border-bottom: 1px solid var(--line);
+  }
+  #tabs .spacer { flex: 1; }
+  #tabs #setClose { margin-bottom: 4px; }
+  .tab {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 6px 12px 7px; font-size: 12.5px; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .pane { display: none; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 16px 16px; }
+  .pane.on { display: block; }
+  .field { display: grid; grid-template-columns: 180px 1fr; align-items: center; gap: 12px; margin: 0 0 10px; max-width: 760px; }
+  .field > span:first-child { color: var(--muted); }
+  .field .ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .field select { flex: 1; min-width: 0; }
+  .field input[type=range] { flex: 1; }
+  .field output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+  select {
+    background: rgba(0,0,0,0.35); color: var(--text);
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 4px 6px; font-size: 12px;
+  }
+  select option { background: #1c1e26; }
+  .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .note { color: var(--muted); font-size: 11.5px; margin: 4px 0 10px; line-height: 1.45; max-width: 760px; }
+  #slideSummary { color: var(--text); }
+
+  #bindList { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 0 24px; }
+  .bgroup {
+    grid-column: 1 / -1; margin: 10px 0 4px;
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600;
+  }
+  .bgroup:first-child { margin-top: 0; }
+  .brow {
+    display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px;
+    padding: 3px 0; border-bottom: 1px solid var(--line);
+  }
+  .brow .lbl { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brow .keys { display: flex; gap: 4px; justify-content: flex-end; min-width: 92px; }
+  kbd {
+    display: inline-block; min-width: 96px; text-align: center;
+    padding: 2px 8px; border-radius: 6px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color: var(--text);
+  }
+  kbd.none { color: var(--muted); }
+  kbd.fail { border-color: var(--danger); color: var(--danger); }
+  kbd.capture { border-color: var(--accent); color: var(--accent); }
+  .bindmsg { grid-column: 1 / -1; font-size: 11.5px; color: var(--danger); padding: 2px 0 4px; }
+  .bindmsg.info { color: var(--accent); }
+
+  /* Assistant */
+  #assist { flex-direction: column; }
+  #transcript {
+    flex: 1 1 55%; min-height: 40px;
+    overflow-y: auto;
+    padding: 10px 14px;
+    font-size: 14px; line-height: 1.5;
+  }
+  #transcript .line { margin-bottom: 4px; }
+  #transcript .interim { color: var(--muted); font-style: italic; opacity: 0.75; }
+  #transcript .hint { color: var(--muted); font-size: 12px; }
+  #answer {
+    flex: 0 1 auto; max-height: 50%; min-height: 0;
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+    padding: 10px 14px;
+    color: var(--answer);
+    font-size: 15px; line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  #answer:empty { display: none; }
+  #answer.thinking { color: var(--muted); font-style: italic; }
+  #answer.error { color: #ffb4a8; }
+
+  /* thin, quiet scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div id="bar">
+    <div class="left">
+      <span id="dot" class="dot"></span>
+      <span id="modeLabel">TAKİP</span>
+      <span>·</span>
+      <span id="sourceLabel">MİK</span>
+      <span id="slideLabel"></span>
+      <span id="jumpBadge" class="badge"></span>
+      <span id="editBadge" class="badge">DÜZENLE</span>
+      <span id="ghostBadge" class="badge">GHOST</span>
+      <span id="profileBadge" class="badge"></span>
+    </div>
+    <div class="right">
+      <span id="hint"></span>
+      <button id="gear" title="Ayarlar">⚙</button>
+    </div>
+  </div>
+  <div id="status"></div>
+  <div id="markBar">
+    <span><b>Slayt işaretleme:</b> kelimeye tıkla = slayt burada başlar · rozete tıkla = sil · rozete sağ tık = isim ver</span>
+    <button class="btn primary small" id="markDone">Bitti (Esc)</button>
+  </div>
+
+  <div id="follow" class="view" data-read="dim"></div>
+  <div id="editor" class="view">
+    <textarea id="scriptInput" spellcheck="false"
+      placeholder="Konuşma metnini buraya yapıştır.&#10;&#10;# ile başlayan satır = slayt başlığı (örn. # 3 · Literature)&#10;**kelime** = vurgulu anahtar kelime&#10;&#10;Kaydetmek için düzenleme kısayoluna tekrar bas ya da Esc."></textarea>
+  </div>
+  <div id="assist" class="view">
+    <div id="transcript"><div class="hint" id="transcriptHint">Dinleniyor… “?” ile biten sorular otomatik olarak Claude'a gönderilir.</div><span class="interim" id="interim"></span></div>
+    <div id="answer"></div>
+  </div>
+
+  <div id="settings" class="view">
+    <div id="tabs">
+      <button class="tab" data-tab="view">Görünüm</button>
+      <button class="tab" data-tab="screen">Ekran &amp; Ses</button>
+      <button class="tab" data-tab="script">Metin &amp; Slaytlar</button>
+      <button class="tab" data-tab="keys">Kısayollar</button>
+      <span class="spacer"></span>
+      <button class="btn primary small" id="setClose">Kapat (Esc)</button>
+    </div>
+
+    <div class="pane" data-pane="view">
+      <div class="field"><span>Profil</span><span class="ctl"><span class="seg"><button id="profSit">Oturarak</button><button id="profStand">Ayakta</button></span></span></div>
+      <p class="note">Masayı kaldırınca tek tuşla geç. Her profil kendi yazı boyutunu, satır uzunluğunu, okuma satırını ve pencere konumunu hatırlar; profil açıkken yaptığın değişiklikler o profile kaydedilir.</p>
+      <div class="field"><span>Yazı boyutu</span><span class="ctl"><input type="range" id="setFont" min="12" max="64" step="1"><output id="outFont"></output></span></div>
+      <div class="field"><span>Satır uzunluğu</span><span class="ctl"><input type="range" id="setCol" min="20" max="80" step="1"><output id="outCol"></output></span></div>
+      <div class="field"><span>Satır aralığı</span><span class="ctl"><input type="range" id="setLh" min="1.2" max="2.4" step="0.05"><output id="outLh"></output></span></div>
+      <div class="field"><span>Okunan metin</span><span class="ctl"><select id="setRead">
+        <option value="dim">Soluk yeşil</option>
+        <option value="faint">Çok soluk</option>
+        <option value="hide">Gizle (neredeyse görünmez)</option>
+        <option value="none">Değişmesin</option>
+      </select></span></div>
+      <div class="field"><span>Okuduğun satırın konumu</span><span class="ctl"><select id="setFocus">
+        <option value="top">En üst (kameraya en yakın)</option>
+        <option value="upper">Üstte</option>
+        <option value="center">Ortada</option>
+      </select></span></div>
+      <div class="field"><span>Satır şeridi</span><span class="ctl"><select id="setMarker">
+        <option value="on">Açık</option>
+        <option value="off">Kapalı</option>
+      </select></span></div>
+      <div class="field"><span>Opaklık</span><span class="ctl"><input type="range" id="setOpacity" min="20" max="100" step="2"><output id="outOpacity"></output></span></div>
+    </div>
+
+    <div class="pane" data-pane="screen">
+      <div class="field"><span>Pencere hangi monitörde</span><span class="ctl"><select id="setDisplay"></select></span></div>
+      <div class="field"><span>Kamera</span><span class="ctl"><button class="btn primary" id="btnUnderCam">Kameranın hemen altına yerleştir</button></span></div>
+      <p class="note">Pencereyi ekranın en üst ortasına, satır uzunluğuna göre dar bir şerit olarak koyar. Gözün kameraya yakın kalır.</p>
+      <div class="field"><span>Dinlenecek kaynak</span><span class="ctl"><select id="setMic"></select></span></div>
+      <p class="note">Teleprompter için mikrofonunu seç. “Sistem sesi” bilgisayarın çaldığı her şeyi dinler (Teams'te karşı tarafı duymak için).</p>
+    </div>
+
+    <div class="pane" data-pane="script">
+      <div class="field"><span>Metin</span><span class="ctl btnrow">
+        <button class="btn" id="btnBuiltin">Hazır wattscale metni</button>
+        <button class="btn" id="btnOpen">Dosyadan yükle</button>
+        <button class="btn" id="btnEdit">Düzenle / yapıştır</button>
+      </span></div>
+      <div class="field"><span>Slaytlar</span><span class="ctl" id="slideSummary"></span></div>
+      <div class="field"><span></span><span class="ctl btnrow">
+        <button class="btn primary" id="btnMark">Slaytları işaretle</button>
+        <button class="btn" id="btnAuto">Otomatik bul</button>
+        <button class="btn" id="btnNoSlides">Kaldır</button>
+      </span></div>
+      <p class="note">Doğaçlama yaptığında takip olduğu yerde bekler. Bir slayta dönünce “Slayt numarasıyla atla” kısayoluna bas ve numarayı yaz (örn. 7). Metinde bir kelimeye tıklayarak da “buradan devam” diyebilirsin.</p>
+    </div>
+
+    <div class="pane" data-pane="keys">
+      <p class="note" id="bindNote"></p>
+      <div id="bindList"></div>
+      <div class="btnrow" style="margin-top:10px"><button class="btn" id="bindResetAll">Tümünü varsayılana döndür</button></div>
+    </div>
+  </div>
+
+  <div id="choice">
+    <h4>Slaytları nasıl belirleyelim?</h4>
+    <p id="choiceText">Bu metinde slayt işareti yok.</p>
+    <div class="row">
+      <button class="btn primary" id="choicePara">Paragraflardan otomatik</button>
+      <button class="btn" id="choiceManual">Kendim işaretleyeceğim</button>
+      <button class="btn" id="choiceNone">Slaytsız devam</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const api = window.overlay;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- persisted state ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
+  };
+
+  const state = {
+    mode: store.get('mode', 'follow'),       // 'follow' | 'assist'
+    source: store.get('source', 'mic'),      // 'mic' | 'system'
+    micId: store.get('micId', ''),
+    editing: false,
+    panel: null,                             // 'settings' | null
+    marking: false,
+    choice: false,
+    capturing: null,                         // action id being recorded
+    script: store.get('script', ''),
+    fontSize: parseInt(store.get('fontSize', '26'), 10) || 26,
+    lineHeight: parseFloat(store.get('lineHeight', '1.7')) || 1.7,
+    readStyle: store.get('readStyle', 'dim'),
+    focusPos: store.get('focusPos', 'center'),
+    col: parseInt(store.get('col', '34'), 10) || 34,
+    profile: store.get('profile', ''),      // '' | 'sit' | 'stand'
+    marker: store.get('marker', 'on'),
+  };
+
+  // ---------- status line ----------
+  let statusTimer = null;
+  function status(msg, { info = false, ms = 5000 } = {}) {
+    const el = $('status');
+    el.textContent = msg;
+    el.classList.toggle('info', info);
+    el.classList.add('show');
+    clearTimeout(statusTimer);
+    if (ms) statusTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  // The window needs focus + real mouse clicks while any of these UIs is open.
+  let interactive = false;
+  function syncInteractive() {
+    const need = !!(state.editing || state.panel || state.marking || state.choice || state.capturing);
+    if (need !== interactive) { interactive = need; api.setEditing(need); }
+  }
+
+  // ---------- views / top bar ----------
+  function renderChrome() {
+    $('modeLabel').textContent = state.mode === 'follow' ? 'TAKİP' : 'ASİSTAN';
+    $('sourceLabel').textContent = state.source === 'mic' ? 'MİK' : 'SİSTEM SESİ';
+    $('editBadge').classList.toggle('on', state.editing);
+    const showFollow = !state.editing && !state.panel && state.mode === 'follow';
+    $('follow').classList.toggle('active', showFollow || (state.marking && !state.editing));
+    $('editor').classList.toggle('active', state.editing);
+    $('assist').classList.toggle('active', !state.editing && !state.panel && !state.marking && state.mode === 'assist');
+    $('settings').classList.toggle('active', !state.editing && state.panel === 'settings' && !state.marking);
+    $('markBar').classList.toggle('on', state.marking);
+    $('follow').classList.toggle('marking', state.marking);
+    $('choice').classList.toggle('on', state.choice);
+    syncInteractive();
+  }
+
+  function applyView() {
+    const root = document.documentElement.style;
+    root.setProperty('--fs', state.fontSize + 'px');
+    root.setProperty('--lh', String(state.lineHeight));
+    root.setProperty('--col', state.col >= 80 ? '100%' : state.col + 'ch');
+    store.set('col', String(state.col));
+    $('follow').dataset.read = state.readStyle;
+    store.set('fontSize', String(state.fontSize));
+    store.set('lineHeight', String(state.lineHeight));
+    store.set('readStyle', state.readStyle);
+    store.set('focusPos', state.focusPos);
+    store.set('marker', state.marker);
+    scheduleScroll(true);
+    saveProfileSoon();
+  }
+
+  // ---------- Oturarak / Ayakta profiles ----------
+  const PROFILE_LABEL = { sit: 'OTURARAK', stand: 'AYAKTA' };
+  const PROFILE_DEFAULTS = {
+    sit: null, // first use: take the current settings
+    stand: { fontSize: 44, lineHeight: 1.6, col: 26, focusPos: 'top' },
+  };
+  let profiles = (() => { try { return JSON.parse(store.get('profiles', '{}')) || {}; } catch { return {}; } })();
+  const viewSnapshot = () => ({ fontSize: state.fontSize, lineHeight: state.lineHeight, col: state.col, focusPos: state.focusPos });
+
+  let profileTimer = null;
+  function saveProfileSoon() {
+    if (!state.profile) return;
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(() => {
+      profiles[state.profile] = { ...(profiles[state.profile] || {}), ...viewSnapshot() };
+      store.set('profiles', JSON.stringify(profiles));
+    }, 300);
+  }
+
+  function renderProfile() {
+    const b = $('profileBadge');
+    b.textContent = PROFILE_LABEL[state.profile] || '';
+    b.classList.toggle('on', !!state.profile);
+    $('profSit').classList.toggle('on', state.profile === 'sit');
+    $('profStand').classList.toggle('on', state.profile === 'stand');
+  }
+
+  async function switchProfile(name) {
+    if (!PROFILE_LABEL[name]) return;
+    // keep the outgoing profile's look and window position
+    if (state.profile) {
+      profiles[state.profile] = { ...(profiles[state.profile] || {}), ...viewSnapshot(), bounds: await api.win.getBounds() };
+    } else if (!profiles.sit) {
+      // the look from before profiles existed is the sitting look
+      profiles.sit = { ...viewSnapshot(), bounds: await api.win.getBounds() };
+    }
+    const p = profiles[name] || PROFILE_DEFAULTS[name] || viewSnapshot();
+    state.profile = name;
+    store.set('profile', name);
+    if (p.fontSize) state.fontSize = p.fontSize;
+    if (p.lineHeight) state.lineHeight = p.lineHeight;
+    if (p.col) state.col = p.col;
+    if (p.focusPos) state.focusPos = p.focusPos;
+    profiles[name] = { ...p };
+    store.set('profiles', JSON.stringify(profiles));
+    applyView();
+    syncViewControls();
+    renderProfile();
+    if (p.bounds) await api.win.setBounds(p.bounds);
+    else if (name === 'stand') await placeUnderCamera();
+    status(`Profil: ${name === 'sit' ? 'Oturarak' : 'Ayakta'}`, { info: true, ms: 1500 });
+  }
+
+  // Narrow strip at the very top centre of the current screen, right under the camera.
+  async function placeUnderCamera() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font-size:' + state.fontSize + 'px';
+    probe.textContent = '0'.repeat(20);
+    document.body.appendChild(probe);
+    const ch = probe.getBoundingClientRect().width / 20;
+    probe.remove();
+    const cols = state.col >= 80 ? 80 : state.col;
+    const width = Math.round(cols * ch + 80);
+    const height = Math.round(Math.max(220, window.screen.availHeight * 0.3));
+    await api.win.underCamera(width, height);
+    if (state.profile) {
+      profiles[state.profile] = { ...(profiles[state.profile] || {}), ...viewSnapshot(), bounds: await api.win.getBounds() };
+      store.set('profiles', JSON.stringify(profiles));
+    }
+    scheduleScroll(true);
+  }
+
+  // =====================================================================
+  //  Script parsing + follow
+  // =====================================================================
+  let words = [];      // [{ el, n, raw }] matchable words only
+  let heads = [];      // '#' lines: [{ el, title, w }]  (w = index of the next word)
+  let paras = [];      // word index where each paragraph starts
+  let slides = [];     // [{ w, name, head? }]
+  let pointer = 0;     // index of the current (next expected) word
+  let consumed = 0;    // tokens of the current utterance already processed
+
+  const norm = (w) => w.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
+
+  function hash(s) {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36) + ':' + s.length;
+  }
+
+  // Slide definition, saved with the script: { hash, mode: 'auto'|'para'|'manual'|'none', marks: [{w,name}] }
+  let slideInfo = (() => { try { return JSON.parse(store.get('slides', 'null')); } catch { return null; } })();
+  function saveSlideInfo() { store.set('slides', JSON.stringify(slideInfo)); }
+
+  function renderScript() {
+    const root = $('follow');
+    root.textContent = '';
+    words = []; heads = []; paras = [];
+    const marker = document.createElement('div');
+    marker.id = 'lineMarker';
+    root.appendChild(marker);
+    if (!state.script.trim()) {
+      const p = document.createElement('div');
+      p.className = 'empty';
+      p.textContent = 'Henüz metin yok. Ayarlar (⚙) > “Hazır wattscale metnini yükle” ya da “Metni düzenle / yapıştır”.';
+      root.appendChild(p);
+      computeSlides();
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    const lines = state.script.replace(/\r\n?/g, '\n').split('\n');
+    let key = false;
+    let blankBefore = true;
+    lines.forEach((line, li) => {
+      if (/^\s*#/.test(line)) {
+        const div = document.createElement('div');
+        div.className = 'slide-head';
+        const title = line.replace(/^\s*#+\s*/, '').trim();
+        div.textContent = title;
+        heads.push({ el: div, title, w: words.length });
+        frag.appendChild(div);
+        blankBefore = true;
+        key = false;
+        return;
+      }
+      if (!line.trim()) {
+        blankBefore = true;
+        if (li < lines.length - 1) frag.appendChild(document.createElement('br'));
+        return;
+      }
+      if (blankBefore) { paras.push(words.length); blankBefore = false; }
+      for (const part of line.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(' ')); continue; }
+        // '**' toggles keyword highlighting; a word is a keyword if any of its letters are inside **…**
+        const segs = part.split('**');
+        let isKey = false;
+        segs.forEach((seg, si) => {
+          if (si > 0) key = !key;
+          if (key && norm(seg)) isKey = true;
+        });
+        const text = part.replace(/\*\*/g, '');
+        const n = norm(text);
+        if (!n) { if (text) frag.appendChild(document.createTextNode(text)); continue; }
+        const span = document.createElement('span');
+        span.className = isKey ? 'w key' : 'w';
+        span.textContent = text;
+        span.dataset.i = String(words.length);
+        words.push({ el: span, n, raw: text });
+        frag.appendChild(span);
+      }
+      frag.appendChild(document.createElement('br'));
+      key = false;
+    });
+    root.appendChild(frag);
+    pointer = Math.min(pointer, words.length);
+    words.forEach((_, i) => paint(i));
+    computeSlides();
+    scheduleScroll(true);
+  }
+
+  function paraStarts() {
+    // paragraphs that begin with words (header lines already break paragraphs)
+    return [...new Set(paras)].filter((w) => w < words.length);
+  }
+
+  function computeSlides() {
+    document.querySelectorAll('#follow .sbadge').forEach((n) => n.remove());
+    const mode = slideInfo ? slideInfo.mode : 'none';
+    let list = [];
+    if (mode === 'auto') {
+      list = heads.filter((h) => h.w < words.length).map((h) => ({ w: h.w, name: h.title }));
+    } else if (mode === 'para') {
+      list = paraStarts().map((w) => ({ w, name: '' }));
+    } else if (mode === 'manual') {
+      const seen = new Set();
+      list = (slideInfo.marks || [])
+        .filter((m) => Number.isInteger(m.w) && m.w >= 0 && m.w < words.length && !seen.has(m.w) && seen.add(m.w))
+        .sort((a, b) => a.w - b.w)
+        .map((m) => ({ w: m.w, name: m.name || '' }));
+    }
+    slides = list;
+    slides.forEach((s, i) => {
+      const head = heads.find((h) => h.w === s.w);
+      s.head = head || null;
+      const b = document.createElement('span');
+      b.className = 'sbadge';
+      b.dataset.s = String(i);
+      b.textContent = (head || !s.name) ? `S${i + 1}` : `S${i + 1} · ${s.name}`;
+      if (head) head.el.prepend(b);
+      else words[s.w].el.before(b);
+    });
+    // headings that are not slide starts stay plain
+    updateSlideLabel();
+    updateSlideSummary();
+    scheduleScroll();
+  }
+
+  function currentSlide() {
+    let idx = -1;
+    for (let i = 0; i < slides.length; i++) { if (slides[i].w <= pointer) idx = i; else break; }
+    return idx;
+  }
+
+  let lastCurBadge = -2;
+  function updateSlideLabel() {
+    const idx = currentSlide();
+    $('slideLabel').textContent = slides.length ? `S${Math.max(idx + 1, 0)}/${slides.length}` : '';
+    if (idx !== lastCurBadge) {
+      document.querySelectorAll('#follow .sbadge.cur').forEach((n) => n.classList.remove('cur'));
+      const b = document.querySelector(`#follow .sbadge[data-s="${idx}"]`);
+      if (b) b.classList.add('cur');
+      lastCurBadge = idx;
+    }
+  }
+
+  function updateSlideSummary() {
+    const mode = slideInfo ? slideInfo.mode : 'none';
+    const how = { auto: '# başlıklarından', para: 'paragraflardan', manual: 'elle işaretlendi', none: '' }[mode] || '';
+    $('slideSummary').textContent = slides.length ? `${slides.length} slayt (${how})` : 'Tanımlı değil';
+  }
+
+  function paint(i) {
+    const w = words[i];
+    if (!w) return;
+    w.el.classList.toggle('read', i < pointer);
+    w.el.classList.toggle('cur', i === pointer);
+  }
+
+  function setPointer(p) {
+    p = Math.max(0, Math.min(words.length, p));
+    if (p === pointer) { scheduleScroll(); return; }
+    const old = pointer;
+    pointer = p;
+    const lo = Math.min(old, p), hi = Math.max(old, p);
+    for (let i = lo; i <= hi; i++) paint(i);
+    updateSlideLabel();
+    scheduleScroll();
+  }
+
+  function jumpTo(p) {
+    consumed = 0;
+    pending = null;
+    recent.length = 0;
+    setPointer(p);
+    scheduleScroll(true);
+  }
+
+  function gotoSlide(n) {
+    if (!slides.length) { status('Slayt tanımlı değil — Ayarlar (⚙) > Slaytları işaretle', { ms: 4000 }); return; }
+    const s = slides[n - 1];
+    if (!s) { status(`Slayt ${n} yok (toplam ${slides.length})`, { ms: 2500 }); return; }
+    jumpTo(s.w);
+    status(`Slayt ${n}${s.name ? ' · ' + s.name : ''}`, { info: true, ms: 1400 });
+  }
+
+  function slideStep(dir) {
+    if (!slides.length) { gotoSlide(1); return; }
+    const idx = currentSlide();
+    if (dir > 0) gotoSlide(Math.min(idx + 2, slides.length));
+    else if (idx >= 0 && pointer > slides[idx].w) gotoSlide(idx + 1);
+    else gotoSlide(Math.max(idx, 1));
+  }
+
+  // Levenshtein distance with early exit once every cell in a row exceeds max.
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = new Array(b.length + 1);
+    for (let j = 0; j <= b.length; j++) prev[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let rowMin = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  function similar(heard, scriptWord) {
+    if (heard === scriptWord) return true;
+    const len = scriptWord.length;
+    const tol = len >= 8 ? 2 : len >= 4 ? 1 : 0;
+    if (!tol) return false;
+    return lev(heard, scriptWord, tol) <= tol;
+  }
+
+  // Common words appear everywhere, so they may only match the very next word(s);
+  // otherwise "the"/"and"/"energy" heard now would jump to a later line.
+  const STOP = new Set(('a an the and or but so to of in on at by for from with as is are was were be been it its this that these those '
+    + 'i me my we you he she they them their our your not no do does did have has had will would can could should '
+    + 'what which who how when where if then than there here also only very just one two all some more most into out up about '
+    + 'energy cpu rl kepler simulator testbed agent signal').split(/\s+/));
+  let pending = null;  // a far match waiting for the next heard word to confirm it: { next, left }
+  const recent = [];   // last heard tokens, for re-finding the place after a bigger skip
+
+  function matchToken(t) {
+    recent.push(t);
+    if (recent.length > 4) recent.shift();
+
+    // 1) confirm a pending far match: the next heard word must follow it in the script
+    if (pending && pending.next >= pointer) {
+      for (let k = 0; k < 2; k++) {
+        const i = pending.next + k;
+        if (i < words.length && similar(t, words[i].n)) { pending = null; setPointer(i + 1); return; }
+      }
+      if (--pending.left <= 0) pending = null;
+    } else pending = null;
+
+    // 2) normal tracking: next word, or one skipped word
+    const common = STOP.has(t) || t.length <= 3;
+    const end = Math.min(words.length, pointer + (common ? 2 : 9));
+    for (let i = pointer; i < end; i++) {
+      if (!similar(t, words[i].n)) continue;
+      const skip = i - pointer;
+      if (skip <= 1 || (skip <= 3 && t.length >= 7)) { setPointer(i + 1); return; }
+      if (!pending) pending = { next: i + 1, left: 2 }; // farther: wait for confirmation
+      return;
+    }
+
+    // 3) lost after skipping a sentence: re-find the last 3 heard words in a row, up to ~45 words ahead
+    if (recent.length >= 3) {
+      const [a, b, c] = recent.slice(-3);
+      if ([a, b, c].every((x) => STOP.has(x))) return;
+      const far = Math.min(words.length, pointer + 45);
+      for (let j = pointer + 2; j < far; j++) {
+        if (similar(c, words[j].n) && similar(b, words[j - 1].n) && similar(a, words[j - 2].n)) {
+          pending = null;
+          setPointer(j + 1);
+          return;
+        }
+      }
+    }
+    // no match: ASR error, filler word or ad-lib — ignore
+  }
+
+  function followTranscript(text, isFinal) {
+    const tokens = text.split(/\s+/).map(norm).filter(Boolean);
+    if (tokens.length < consumed) consumed = tokens.length; // interim got revised shorter
+    for (let i = consumed; i < tokens.length; i++) matchToken(tokens[i]);
+    consumed = isFinal ? 0 : tokens.length;
+  }
+
+  // smooth auto-scroll keeping the current word at the reading line
+  let scrollQueued = false;
+  let scrollInstant = false;
+  function scheduleScroll(instant = false) {
+    scrollInstant = scrollInstant || instant;
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => {
+      scrollQueued = false;
+      const instantNow = scrollInstant;
+      scrollInstant = false;
+      const root = $('follow');
+      updateMarker();
+      if (!words.length || !root.classList.contains('active') || state.marking) return;
+      const el = words[Math.min(pointer, words.length - 1)].el;
+      const ratio = { top: 0.12, upper: 0.3, center: 0.5 }[state.focusPos] || 0.5;
+      const top = el.offsetTop - root.clientHeight * ratio + el.offsetHeight / 2;
+      root.scrollTo({ top: Math.max(0, top), behavior: instantNow ? 'auto' : 'smooth' });
+    });
+  }
+
+  function updateMarker() {
+    const m = $('lineMarker');
+    if (!m) return;
+    if (!words.length || state.marker === 'off') { m.style.display = 'none'; return; }
+    const el = words[Math.min(pointer, words.length - 1)].el;
+    m.style.display = 'block';
+    m.style.top = (el.offsetTop - 3) + 'px';
+    m.style.height = (el.offsetHeight + 6) + 'px';
+  }
+  window.addEventListener('resize', () => scheduleScroll(true));
+
+  // ---------- slide setup after a script change ----------
+  // isNew: loaded a different script (file / builtin / first run). Otherwise: edited in the editor.
+  function onScriptChanged(isNew) {
+    const h = hash(state.script);
+    // Remember each slide start by its words (not its position), so marks survive edits.
+    const old = slides.map((s) => ({
+      w: s.w, name: s.head ? '' : s.name, head: !!s.head, title: s.head ? s.head.title : null,
+      key: words.slice(s.w, s.w + 4).map((x) => x.n).join(' '),
+    }));
+    const headBased = old.length > 0 && old.every((s) => s.head);
+    renderScript();
+    if (slideInfo && slideInfo.hash === h) { computeSlides(); return; }
+    const hasHeads = heads.some((x) => x.w < words.length);
+    // Manual marks that just sat on the '#' headings: keep following the headings.
+    if (!isNew && slideInfo && slideInfo.mode === 'manual' && !(headBased && hasHeads)) {
+      let lost = 0;
+      let shift = 0; // how far the previous mark moved; the next one most likely moved the same
+      const usedHeads = new Set();
+      slideInfo = {
+        hash: h,
+        mode: 'manual',
+        marks: old.map((o) => {
+          let best = -1;
+          // a mark on a '#' heading follows that heading (by its title)
+          if (o.title !== null) {
+            const hd = heads.find((x) => x.title === o.title && !usedHeads.has(x) && x.w < words.length);
+            if (hd) { usedHeads.add(hd); best = hd.w; }
+          }
+          if (best < 0) {
+            const expect = o.w + shift;
+            for (let i = 0; i < words.length; i++) {
+              if (words.slice(i, i + 4).map((x) => x.n).join(' ') !== o.key) continue;
+              if (best < 0 || Math.abs(i - expect) < Math.abs(best - expect)) best = i;
+            }
+          }
+          if (best < 0) { lost++; best = Math.max(0, Math.min(o.w + shift, words.length - 1)); }
+          else shift = best - o.w;
+          return { w: best, name: o.name };
+        }),
+      };
+      saveSlideInfo();
+      computeSlides();
+      if (lost) status(`Metin değişti — ${lost} slayt işaretinin yeri bulunamadı, kontrol et (Ayarlar > Slaytları işaretle)`, { ms: 7000 });
+      return;
+    }
+    if (hasHeads) {
+      slideInfo = { hash: h, mode: 'auto', marks: [] };
+      saveSlideInfo();
+      computeSlides();
+      status(`${slides.length} slayt bulundu (# başlıklarından)`, { info: true, ms: 3500 });
+      return;
+    }
+    slideInfo = { hash: h, mode: 'none', marks: [] };
+    saveSlideInfo();
+    computeSlides();
+    if (words.length) openChoice();
+  }
+
+  function openChoice() {
+    const n = paraStarts().length;
+    $('choiceText').textContent = n >= 2
+      ? `Bu metinde slayt işareti yok. ${n} paragraf buldum: her paragraf bir slayt olabilir, ya da başlangıçları kendin işaretleyebilirsin.`
+      : 'Bu metinde slayt işareti yok. Slayt başlangıçlarını kendin işaretleyebilirsin.';
+    $('choicePara').disabled = n < 2;
+    $('choicePara').textContent = n >= 2 ? `Paragraflardan otomatik (${n} slayt)` : 'Paragraflardan otomatik';
+    state.choice = true;
+    renderChrome();
+  }
+
+  function setSlideMode(mode) {
+    slideInfo = { hash: hash(state.script), mode, marks: mode === 'manual' && slideInfo ? (slideInfo.marks || []) : [] };
+    saveSlideInfo();
+    computeSlides();
+  }
+
+  $('choicePara').onclick = () => { state.choice = false; setSlideMode('para'); renderChrome(); status(`${slides.length} slayt tanımlandı`, { info: true, ms: 2500 }); };
+  $('choiceManual').onclick = () => { state.choice = false; enterMarking(); };
+  $('choiceNone').onclick = () => { state.choice = false; setSlideMode('none'); renderChrome(); };
+
+  // ---------- marking mode ----------
+  function enterMarking() {
+    if (!words.length) { status('Önce bir metin yükle', { ms: 2500 }); return; }
+    if (state.editing) leaveEdit();
+    state.marking = true;
+    renderChrome();
+  }
+
+  function leaveMarking() {
+    state.marking = false;
+    const ren = document.querySelector('#follow .sbadge input');
+    if (ren) ren.blur();
+    renderChrome();
+    computeSlides();
+    scheduleScroll(true);
+    status(slides.length ? `${slides.length} slayt kaydedildi` : 'Slayt işareti yok', { info: true, ms: 2500 });
+  }
+
+  // Switch to manual marks only when the user actually changes something, starting
+  // from the slides that exist now (just opening marking mode keeps '#'-heading slides).
+  function ensureManual() {
+    if (slideInfo && slideInfo.mode === 'manual') return;
+    slideInfo = { hash: hash(state.script), mode: 'manual', marks: slides.map((s) => ({ w: s.w, name: s.head ? '' : s.name })) };
+  }
+
+  function toggleMark(wi) {
+    ensureManual();
+    const marks = slideInfo.marks;
+    const at = marks.findIndex((m) => m.w === wi);
+    if (at >= 0) marks.splice(at, 1); else marks.push({ w: wi, name: '' });
+    saveSlideInfo();
+    computeSlides();
+  }
+
+  function renameSlide(si, badge) {
+    const s = slides[si];
+    if (!s || badge.querySelector('input')) return;
+    const input = document.createElement('input');
+    input.value = s.name || '';
+    input.placeholder = 'slayt adı';
+    badge.textContent = `S${si + 1}`;
+    badge.appendChild(input);
+    input.focus();
+    let finished = false;
+    const done = (save) => {
+      if (finished) return;
+      finished = true;
+      if (save) {
+        ensureManual();
+        const m = slideInfo.marks.find((x) => x.w === s.w);
+        if (m) m.name = input.value.trim();
+        saveSlideInfo();
+      }
+      computeSlides();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') done(true);
+      else if (e.key === 'Escape') done(false);
+    });
+    input.addEventListener('blur', () => done(true), { once: true });
+    input.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  $('markDone').onclick = () => leaveMarking();
+
+  $('follow').addEventListener('click', (e) => {
+    const badge = e.target.closest('.sbadge');
+    const head = e.target.closest('.slide-head');
+    const word = e.target.closest('.w');
+    if (state.marking) {
+      if (badge) { toggleMark(slides[+badge.dataset.s].w); return; }
+      if (word) toggleMark(+word.dataset.i);
+      return;
+    }
+    if (badge) { gotoSlide(+badge.dataset.s + 1); return; }
+    if (head) {
+      const h = heads.find((x) => x.el === head);
+      if (h && h.w < words.length) jumpTo(h.w);
+      return;
+    }
+    if (word) { jumpTo(+word.dataset.i); status('Buradan devam', { info: true, ms: 1200 }); }
+  });
+
+  $('follow').addEventListener('contextmenu', (e) => {
+    const badge = e.target.closest('.sbadge');
+    if (!badge || !state.marking) return;
+    e.preventDefault();
+    renameSlide(+badge.dataset.s, badge);
+  });
+
+  // =====================================================================
+  //  Editor
+  // =====================================================================
+  function enterEdit() {
+    if (state.marking) leaveMarking();
+    state.panel = null;
+    state.editing = true;
+    const ta = $('scriptInput');
+    ta.value = state.script;
+    renderChrome();
+    setTimeout(() => ta.focus(), 50);
+  }
+
+  function leaveEdit() {
+    const next = $('scriptInput').value;
+    state.editing = false;
+    $('scriptInput').blur();
+    if (next !== state.script) {
+      const wasEmpty = !state.script.trim();
+      state.script = next;
+      store.set('script', next);
+      pointer = 0;
+      consumed = 0;
+      renderChrome();
+      onScriptChanged(wasEmpty);
+      restartAudioIfListening();
+    } else {
+      renderChrome();
+      renderScript();
+    }
+  }
+
+  function loadScript(text, name) {
+    state.script = text;
+    store.set('script', text);
+    pointer = 0;
+    consumed = 0;
+    if (state.editing) { state.editing = false; }
+    state.panel = null;
+    renderChrome();
+    onScriptChanged(true);
+    status(`Yüklendi: ${name}`, { info: true, ms: 2500 });
+    restartAudioIfListening();
+  }
+
+  // =====================================================================
+  //  Assistant
+  // =====================================================================
+  const finals = [];            // finalized transcript lines
+  let autoScrollTranscript = true;
+  let currentAskId = 0;
+
+  function onAssistTranscript(text, isFinal) {
+    const box = $('transcript');
+    const interim = $('interim');
+    $('transcriptHint').style.display = 'none';
+    if (isFinal) {
+      const t = text.trim();
+      interim.textContent = '';
+      if (t) {
+        finals.push(t);
+        if (finals.length > 500) finals.shift();
+        const div = document.createElement('div');
+        div.className = 'line';
+        div.textContent = t;
+        box.insertBefore(div, interim);
+        autoScrollTranscript = true;
+        if (state.mode === 'assist' && /[?？]\s*$/.test(t)) ask();
+      }
+    } else {
+      interim.textContent = text;
+    }
+    if (autoScrollTranscript) box.scrollTop = box.scrollHeight;
+  }
+
+  function ask() {
+    const lines = finals.slice(-12);
+    const pending = $('interim').textContent.trim();
+    if (pending) lines.push(pending);
+    if (!lines.length) { status('Transkript henüz boş', { info: true, ms: 2500 }); return; }
+    const a = $('answer');
+    a.className = 'thinking';
+    a.textContent = 'Düşünüyor…';
+    api.claude.ask(lines);
+  }
+
+  api.claude.onEvent((ev) => {
+    const a = $('answer');
+    if (ev.type === 'start') {
+      currentAskId = ev.id;
+      a.className = 'thinking';
+      a.textContent = 'Düşünüyor…';
+      return;
+    }
+    if (ev.id !== currentAskId && ev.type !== 'error') return;
+    if (ev.type === 'delta') {
+      if (a.classList.contains('thinking')) { a.className = ''; a.textContent = ''; }
+      a.textContent += ev.text;
+      a.scrollTop = a.scrollHeight;
+    } else if (ev.type === 'error') {
+      a.className = 'error';
+      a.textContent = 'Claude hatası: ' + ev.message;
+    } else if (ev.type === 'done') {
+      if (a.classList.contains('thinking')) { a.className = ''; a.textContent = '(cevap yok)'; }
+    }
+  });
+
+  function clearAssist() {
+    finals.length = 0;
+    const box = $('transcript');
+    box.querySelectorAll('.line').forEach((n) => n.remove());
+    $('interim').textContent = '';
+    $('transcriptHint').style.display = '';
+    $('answer').textContent = '';
+    $('answer').className = '';
+    autoScrollTranscript = true;
+  }
+
+  function scrollActive(dir) {
+    const step = 90 * dir;
+    if (state.panel === 'settings') { const pn = document.querySelector('#settings .pane.on'); if (pn) pn.scrollBy({ top: step, behavior: 'smooth' }); return; }
+    if (state.mode === 'assist') {
+      const box = $('transcript');
+      box.scrollBy({ top: step, behavior: 'smooth' });
+      setTimeout(() => {
+        autoScrollTranscript = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+      }, 300);
+    } else {
+      $('follow').scrollBy({ top: step, behavior: 'smooth' });
+    }
+  }
+
+  // =====================================================================
+  //  Audio capture -> STT (via main process)
+  // =====================================================================
+  let mediaStream = null;
+  let displayStream = null;
+  let recorder = null;
+  let audioGen = 0;
+  let listening = false;
+  let retryDelay = 1000;
+  let retryTimer = null;
+  let sendChain = Promise.resolve();
+
+  function setDot(s) {
+    const d = $('dot');
+    d.classList.toggle('live', s === 'live');
+    d.classList.toggle('connecting', s === 'connecting');
+  }
+
+  // Technical words from the script, sent to Deepgram as keyterms so the tracker
+  // doesn't lose its place on them (Kepler, k3s, gym-hpa, …).
+  const TECH = ['wattscale', 'Kubernetes', 'HPA', 'Kepler', 'k3s', 'PPO', 'DQN', 'gym-hpa', 'Stable-Baselines3',
+    'Prometheus', 'SRE', 'SLA', 'SDGs', 'Q-learning', 'autoscaler', 'autoscaling', 'testbed', 'Azure'];
+  function keyterms() {
+    const lower = state.script.toLowerCase();
+    const out = new Set(TECH.filter((t) => lower.includes(t.toLowerCase())));
+    for (const w of words) {
+      const t = w.raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/'s$/, '');
+      if (!/\p{L}/u.test(t)) continue;
+      if (/\p{Lu}.*\p{Lu}/u.test(t) || /\d/.test(t) || /\p{L}-\p{L}/u.test(t)) out.add(t);
+      if (out.size >= 45) break;
+    }
+    return [...out];
+  }
+
+  function stopAudio() {
+    audioGen++;
+    clearTimeout(retryTimer);
+    listening = false;
+    if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* ignore */ } }
+    recorder = null;
+    for (const s of [mediaStream, displayStream]) if (s) s.getTracks().forEach((t) => t.stop());
+    mediaStream = displayStream = null;
+    consumed = 0;
+    api.stt.stop();
+    setDot('off');
+  }
+
+  function restartAudioIfListening() {
+    if (listening || mediaStream) startAudio();
+  }
+
+  async function startAudio() {
+    stopAudio();
+    const gen = audioGen;
+    setDot('connecting');
+    try {
+      let stream;
+      if (state.source === 'mic') {
+        const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+        if (state.micId) audio.deviceId = { exact: state.micId };
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio });
+        } catch (err) {
+          if (!state.micId || !['OverconstrainedError', 'NotFoundError'].includes(err && err.name)) throw err;
+          state.micId = '';
+          store.set('micId', '');
+          status('Seçili mikrofon bulunamadı, varsayılan mikrofona geçildi', { ms: 5000 });
+          delete audio.deviceId;
+          stream = await navigator.mediaDevices.getUserMedia({ audio });
+        }
+      } else {
+        const ds = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        displayStream = ds;
+        ds.getVideoTracks().forEach((t) => t.stop());
+        const audioTracks = ds.getAudioTracks();
+        if (!audioTracks.length) throw new Error('Sistem sesi alınamadı');
+        stream = new MediaStream(audioTracks);
+      }
+      if (gen !== audioGen) { stream.getTracks().forEach((t) => t.stop()); return; }
+      mediaStream = stream;
+
+      const res = await api.stt.start({ keyterms: keyterms() });
+      if (gen !== audioGen) return;
+      if (!res.ok) throw new Error(res.error);
+
+      recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+      recorder.ondataavailable = (e) => {
+        if (!e.data || !e.data.size || gen !== audioGen) return;
+        const blob = e.data;
+        // keep chunk order strict: the first chunk carries the WebM header
+        sendChain = sendChain.then(async () => {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          if (gen === audioGen) api.stt.send(buf);
+        }).catch(() => {});
+      };
+      recorder.start(250);
+      listening = true;
+      if (state.panel === 'settings') refreshMics();
+    } catch (err) {
+      setDot('off');
+      const msg = err && err.name === 'NotAllowedError'
+        ? (state.source === 'mic' ? 'Mikrofon izni reddedildi' : 'Sistem sesi izni reddedildi')
+        : (err && err.message) || String(err);
+      status(msg, { ms: 0 });
+      stopAudio();
+    }
+  }
+
+  function scheduleRestart(reason) {
+    if (!listening) return;
+    const gen = audioGen;
+    status(`${reason} — ${Math.round(retryDelay / 1000)} sn içinde yeniden bağlanıyor`, { ms: retryDelay + 500 });
+    setDot('connecting');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { if (gen === audioGen) startAudio(); }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 15000);
+  }
+
+  api.stt.onEvent((ev) => {
+    if (ev.type === 'status') {
+      if (ev.state === 'open') { setDot('live'); $('status').classList.remove('show'); }
+      else if (ev.state === 'error') status(ev.message || 'Konuşma tanıma hatası', { ms: 6000 });
+      else if (ev.state === 'closed') scheduleRestart(ev.message || 'Konuşma tanıma bağlantısı koptu');
+      return;
+    }
+    if (ev.type !== 'transcript') return;
+    retryDelay = 1000;
+    if (!state.editing && !state.marking && state.mode === 'follow') followTranscript(ev.text, ev.isFinal);
+    else if (ev.isFinal) consumed = 0;
+    onAssistTranscript(ev.text, ev.isFinal); // transcript is kept in both modes
+  });
+
+  // =====================================================================
+  //  Settings panel
+  // =====================================================================
+  async function openSettings() {
+    if (state.editing) leaveEdit();
+    if (state.marking) leaveMarking();
+    state.panel = 'settings';
+    renderChrome();
+    syncViewControls();
+    updateSlideSummary();
+    await Promise.all([refreshDisplays(), refreshMics(), refreshBindings()]);
+  }
+
+  function syncViewControls() {
+    $('setFont').value = state.fontSize; $('outFont').textContent = state.fontSize;
+    $('setLh').value = state.lineHeight; $('outLh').textContent = state.lineHeight.toFixed(2);
+    $('setCol').value = state.col; $('outCol').textContent = state.col >= 80 ? 'tam' : state.col;
+    $('setRead').value = state.readStyle;
+    $('setFocus').value = state.focusPos;
+    $('setMarker').value = state.marker;
+    renderProfile();
+  }
+
+  function closeSettings() {
+    if (state.capturing) stopCapture();
+    state.panel = null;
+    renderChrome();
+    scheduleScroll(true);
+  }
+
+  async function refreshDisplays() {
+    const list = await api.displays.list();
+    const sel = $('setDisplay');
+    sel.textContent = '';
+    for (const d of list) {
+      const o = document.createElement('option');
+      o.value = String(d.id);
+      o.textContent = d.label;
+      if (d.current) o.selected = true;
+      sel.appendChild(o);
+    }
+  }
+  $('setDisplay').onchange = async (e) => {
+    await api.displays.moveTo(Number(e.target.value));
+    refreshDisplays();
+  };
+
+  async function refreshMics() {
+    let devices = [];
+    try { devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { /* ignore */ }
+    const sel = $('setMic');
+    sel.textContent = '';
+    const add = (value, label) => {
+      const o = document.createElement('option');
+      o.value = value; o.textContent = label;
+      sel.appendChild(o);
+    };
+    add('mic:', 'Varsayılan mikrofon');
+    devices.forEach((d, i) => {
+      if (d.deviceId === 'default') return;
+      add('mic:' + d.deviceId, d.label || `Mikrofon ${i + 1}`);
+    });
+    add('system', 'Sistem sesi (bilgisayarın çaldığı her şey)');
+    sel.value = state.source === 'system' ? 'system' : 'mic:' + state.micId;
+    if (sel.selectedIndex < 0) sel.value = 'mic:';
+  }
+  navigator.mediaDevices.addEventListener('devicechange', () => { if (state.panel === 'settings') refreshMics(); });
+  $('setMic').onchange = (e) => {
+    const v = e.target.value;
+    if (v === 'system') state.source = 'system';
+    else { state.source = 'mic'; state.micId = v.slice(4); store.set('micId', state.micId); }
+    store.set('source', state.source);
+    renderChrome();
+    startAudio();
+  };
+
+  $('setOpacity').oninput = (e) => { $('outOpacity').textContent = e.target.value + '%'; api.setOpacity(e.target.value / 100); };
+  $('setFont').oninput = (e) => { state.fontSize = +e.target.value; $('outFont').textContent = state.fontSize; applyView(); };
+  $('setLh').oninput = (e) => { state.lineHeight = +e.target.value; $('outLh').textContent = state.lineHeight.toFixed(2); applyView(); };
+  $('setRead').onchange = (e) => { state.readStyle = e.target.value; applyView(); };
+  $('setFocus').onchange = (e) => { state.focusPos = e.target.value; applyView(); };
+  $('setMarker').onchange = (e) => { state.marker = e.target.value; applyView(); };
+  $('setCol').oninput = (e) => { state.col = +e.target.value; $('outCol').textContent = state.col >= 80 ? 'tam' : state.col; applyView(); };
+  $('btnUnderCam').onclick = () => placeUnderCamera();
+  $('profSit').onclick = () => switchProfile('sit');
+  $('profStand').onclick = () => switchProfile('stand');
+
+  $('btnBuiltin').onclick = async () => {
+    const r = await api.script.builtin();
+    if (r.ok) loadScript(r.text, r.name); else status('Hazır metin okunamadı: ' + (r.error || ''), { ms: 5000 });
+  };
+  $('btnOpen').onclick = async () => {
+    const r = await api.script.openFile();
+    if (r.ok) loadScript(r.text, r.name);
+    else if (!r.canceled) status('Dosya okunamadı: ' + (r.error || ''), { ms: 5000 });
+  };
+  $('btnEdit').onclick = () => enterEdit();
+  $('btnMark').onclick = () => { state.panel = null; enterMarking(); };
+  $('btnAuto').onclick = () => {
+    if (heads.some((x) => x.w < words.length)) { setSlideMode('auto'); status(`${slides.length} slayt (# başlıklarından)`, { info: true, ms: 2500 }); }
+    else if (paraStarts().length >= 2) { setSlideMode('para'); status(`${slides.length} slayt (paragraflardan)`, { info: true, ms: 2500 }); }
+    else status('Otomatik bulunacak başlık ya da paragraf yok — elle işaretle', { ms: 3500 });
+  };
+  $('btnNoSlides').onclick = () => { setSlideMode('none'); };
+  $('setClose').onclick = () => closeSettings();
+  $('bindResetAll').onclick = async () => { bindMsg = { id: null, text: '' }; await refreshBindings(await api.bindings.resetAll()); };
+  $('gear').onclick = () => (state.panel === 'settings' ? closeSettings() : openSettings());
+
+  // ---------- key / mouse bindings ----------
+  const ACTION_LABELS = {
+    'toggle-visible': 'Pencereyi gizle / göster',
+    'toggle-mode': 'Mod değiştir (Takip ↔ Asistan)',
+    'toggle-edit': 'Metni düzenle / kaydet',
+    settings: 'Ayarlar',
+    'slide-next': 'Sonraki slayt',
+    'slide-prev': 'Bu slaydın başı / önceki slayt',
+    'slide-jump': 'Slayt numarasıyla atla (sonra numara yaz)',
+    'mark-mode': 'Slayt işaretleme modu',
+    reset: 'Metnin başına dön',
+    'nudge-back': '5 kelime geri',
+    'nudge-fwd': '5 kelime ileri',
+    'font-up': 'Yazıyı büyüt',
+    'font-down': 'Yazıyı küçült',
+    ghost: 'Ghost (tıklamalar arkaya geçer)',
+    'opacity-down': 'Opaklık azalt',
+    'opacity-up': 'Opaklık artır',
+    ask: "Claude'a şimdi sor",
+    'toggle-source': 'Ses kaynağı (mikrofon ↔ sistem)',
+    clear: 'Transkripti temizle',
+    'scroll-up': 'Yukarı kaydır',
+    'scroll-down': 'Aşağı kaydır',
+    'under-camera': 'Kameranın altına yerleştir',
+    'profile-toggle': 'Oturarak ↔ Ayakta',
+    quit: 'Çıkış',
+  };
+  const KEY_LABELS = {
+    CommandOrControl: 'Ctrl', CmdOrCtrl: 'Ctrl', Control: 'Ctrl', Super: 'Win', Meta: 'Win',
+    Plus: '+', Left: '←', Right: '→', Up: '↑', Down: '↓', Space: 'Boşluk',
+    Mouse1: 'Sol tık', Mouse2: 'Sağ tık', Mouse3: 'Orta tık', Mouse4: 'Yan tuş (geri)', Mouse5: 'Yan tuş (ileri)',
+    numadd: 'Num+', numsub: 'Num−', nummult: 'Num*', numdiv: 'Num/', numdec: 'Num.',
+  };
+  const accelLabel = (a) => (a ? a.split('+').map((p) => KEY_LABELS[p] || p.replace(/^num(\d)$/, 'Num$1')).join(' + ') : '—');
+
+  let bindInfo = null;
+  let bindMsg = { id: null, text: '', info: false };
+
+  async function refreshBindings(info) {
+    bindInfo = info || await api.bindings.get();
+    renderBindings();
+    renderHint();
+  }
+
+  function renderHint() {
+    if (!bindInfo) return;
+    const v = bindInfo.values;
+    const parts = [];
+    if (v.settings) parts.push(`Ayarlar ${accelLabel(v.settings)}`);
+    if (v['slide-jump']) parts.push(`Slayt ${accelLabel(v['slide-jump'])}`);
+    $('hint').textContent = parts.join(' · ');
+    const fails = bindInfo.failures.filter((id) => v[id]);
+    $('bindNote').textContent =
+      'Değiştir’e bas, sonra istediğin tuş kombinasyonuna ya da mouse tuşuna bas (Esc iptal, Backspace boşaltır). ' +
+      'Klavyede en az bir Ctrl/Alt/Shift/Win gerekir (F1–F24 ve Num tuşları hariç). Sol/sağ tık tek başına atanamaz; orta tık ve yan tuşlar atanabilir.' +
+      (bindInfo.mouseAvailable ? '' : ` Mouse kısayolları şu an çalışmıyor: ${bindInfo.mouseError || ''}`) +
+      (fails.length ? ` Kırmızı olanlar başka bir uygulamada kullanılıyor.` : '');
+  }
+
+  function bindRow(list, id, label, sub) {
+    const v = bindInfo.values[id] || null;
+    const lbl = document.createElement('div');
+    lbl.className = 'lbl';
+    lbl.textContent = label;
+    lbl.title = label;
+    const k = document.createElement('kbd');
+    if (state.capturing === id) { k.className = 'capture'; k.textContent = 'Tuşa bas…'; }
+    else {
+      k.textContent = accelLabel(v);
+      if (!v) k.classList.add('none');
+      if (v && bindInfo.failures.includes(id)) { k.classList.add('fail'); k.title = 'Kaydedilemedi: başka bir uygulama kullanıyor olabilir'; }
+    }
+    const keys = document.createElement('div');
+    keys.className = 'keys';
+    const ch = document.createElement('button');
+    ch.className = 'btn small';
+    ch.textContent = state.capturing === id ? 'İptal' : 'Değiştir';
+    ch.onclick = () => (state.capturing === id ? stopCapture() : startCapture(id));
+    keys.appendChild(ch);
+    const def = bindInfo.defaults[id];
+    if (def !== undefined && def !== v) {
+      const r = document.createElement('button');
+      r.className = 'btn small';
+      r.textContent = '↺';
+      r.title = 'Varsayılan: ' + accelLabel(def);
+      r.onclick = () => setBinding(id, '__default__');
+      keys.appendChild(r);
+    } else if (def === undefined && v) {
+      const r = document.createElement('button');
+      r.className = 'btn small';
+      r.textContent = '✕';
+      r.title = 'Kaldır';
+      r.onclick = () => setBinding(id, null);
+      keys.appendChild(r);
+    }
+    const row = document.createElement('div');
+    row.className = 'brow';
+    row.append(lbl, k, keys);
+    list.appendChild(row);
+    if (bindMsg.id === id && bindMsg.text) {
+      const m = document.createElement('div');
+      m.className = bindMsg.info ? 'bindmsg info' : 'bindmsg';
+      m.textContent = bindMsg.text;
+      list.appendChild(m);
+    }
+  }
+
+  const BIND_GROUPS = [
+    ['Slaytlar', ['slide-next', 'slide-prev', 'slide-jump', 'mark-mode']],
+    ['Metin takibi', ['reset', 'nudge-back', 'nudge-fwd', 'scroll-up', 'scroll-down', 'toggle-edit', 'toggle-mode']],
+    ['Pencere ve görünüm', ['settings', 'profile-toggle', 'under-camera', 'toggle-visible', 'ghost', 'font-up', 'font-down', 'opacity-down', 'opacity-up']],
+    ['Ses ve asistan', ['toggle-source', 'ask', 'clear', 'quit']],
+  ];
+
+  function renderBindings() {
+    const list = $('bindList');
+    list.textContent = '';
+    const group = (title) => {
+      const h = document.createElement('div');
+      h.className = 'bgroup';
+      h.textContent = title;
+      list.appendChild(h);
+    };
+    const shown = new Set();
+    for (const [title, ids] of BIND_GROUPS) {
+      group(title);
+      for (const id of ids) { if (bindInfo.order.includes(id)) { bindRow(list, id, ACTION_LABELS[id] || id); shown.add(id); } }
+    }
+    const rest = bindInfo.order.filter((id) => !shown.has(id));
+    if (rest.length) { group('Diğer'); rest.forEach((id) => bindRow(list, id, ACTION_LABELS[id] || id)); }
+    if (slides.length) {
+      group('Belirli bir slayta git (isteğe bağlı)');
+      slides.forEach((s, i) => {
+        const name = s.name ? ` · ${s.name}` : (s.head ? ` · ${s.head.title.replace(/^\d+\s*·\s*/, '').replace(/\s*·\s*~.*$/, '')}` : '');
+        bindRow(list, `goto-slide:${i + 1}`, `Slayt ${i + 1}${name}`, true);
+      });
+    }
+  }
+
+  // ---------- settings tabs ----------
+  function showTab(name) {
+    if (!document.querySelector(`.pane[data-pane="${name}"]`)) name = 'view';
+    document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === name));
+    document.querySelectorAll('#settings .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === name));
+    store.set('settingsTab', name);
+  }
+  document.querySelectorAll('#tabs .tab').forEach((t) => { t.onclick = () => showTab(t.dataset.tab); });
+  showTab(store.get('settingsTab', 'view'));
+
+  async function setBinding(id, accel) {
+    const r = await api.bindings.set(id, accel);
+    if (!r.ok) {
+      const other = r.conflictWith ? (ACTION_LABELS[r.conflictWith] || r.conflictWith.replace('goto-slide:', 'Slayt ')) : '';
+      bindMsg = { id, text: r.conflictWith ? `Bu tuş zaten “${other}” için atanmış. Önce onu değiştir ya da başka tuş seç.` : (r.error || 'Atanamadı'), info: false };
+      await refreshBindings();
+      return false;
+    }
+    bindMsg = { id: null, text: '' };
+    await refreshBindings(r.info);
+    return true;
+  }
+
+  async function startCapture(id) {
+    state.capturing = id;
+    bindMsg = { id, text: 'Tuş kombinasyonuna ya da mouse tuşuna bas… (Esc iptal, Backspace boşaltır)', info: true };
+    syncInteractive();
+    await refreshBindings(await api.bindings.capture(true));
+  }
+
+  async function stopCapture() {
+    state.capturing = null;
+    if (bindMsg.info) bindMsg = { id: null, text: '' };
+    syncInteractive();
+    await refreshBindings(await api.bindings.capture(false));
+  }
+
+  function mods(e) {
+    const m = [];
+    if (e.ctrlKey) m.push('Ctrl');
+    if (e.altKey) m.push('Alt');
+    if (e.shiftKey) m.push('Shift');
+    if (e.metaKey) m.push('Super');
+    return m;
+  }
+
+  const CODE_KEYS = {
+    ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down',
+    PageUp: 'PageUp', PageDown: 'PageDown', Home: 'Home', End: 'End', Insert: 'Insert', Delete: 'Delete',
+    Space: 'Space', Enter: 'Enter', NumpadEnter: 'Enter', Tab: 'Tab', Backspace: 'Backspace',
+    Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'",
+    Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Backquote: '`', IntlBackslash: '\\',
+    NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
+    MediaPlayPause: 'MediaPlayPause', MediaTrackNext: 'MediaNextTrack', MediaTrackPrevious: 'MediaPreviousTrack',
+  };
+  function codeToKey(code) {
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit\d$/.test(code)) return code.slice(5);
+    if (/^F\d{1,2}$/.test(code)) return code;
+    if (/^Numpad\d$/.test(code)) return 'num' + code.slice(6);
+    return CODE_KEYS[code] || null;
+  }
+
+  function onCaptureKey(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
+    const m = mods(e);
+    if (!m.length && e.code === 'Escape') { stopCapture(); return; }
+    const id = state.capturing;
+    if (!m.length && (e.code === 'Backspace' || e.code === 'Delete')) {
+      state.capturing = null;
+      api.bindings.capture(false).then(() => setBinding(id, null)).then(syncInteractive);
+      return;
+    }
+    const key = codeToKey(e.code);
+    if (!key) { bindMsg = { id, text: 'Bu tuş desteklenmiyor, başka bir tuş dene.', info: false }; renderBindings(); return; }
+    const free = /^(F\d{1,2}|num.*|Media.*)$/.test(key);
+    if (!m.length && !free) {
+      bindMsg = { id, text: 'Tek tuş her yerde yazmayı engeller: Ctrl/Alt/Shift/Win ile birlikte bas (F1–F24 ve Num tuşları tek başına olur).', info: false };
+      renderBindings();
+      return;
+    }
+    finishCapture(id, [...m, key].join('+'));
+  }
+
+  function onCaptureMouse(e) {
+    if (!state.capturing) return;
+    if (e.target.closest && e.target.closest('#bindList button')) return; // let “İptal” work
+    e.preventDefault();
+    e.stopPropagation();
+    const btn = [1, 3, 2, 4, 5][e.button];
+    if (!btn) return;
+    const m = mods(e);
+    const id = state.capturing;
+    if ((btn === 1 || btn === 2) && !m.length) {
+      bindMsg = { id, text: 'Sol/sağ tık tek başına atanamaz (slayt tıklamaların bozulur). Orta tık, yan tuşlar ya da Ctrl+tık kullan.', info: false };
+      renderBindings();
+      return;
+    }
+    finishCapture(id, [...m, `Mouse${btn}`].join('+'));
+  }
+
+  async function finishCapture(id, accel) {
+    state.capturing = null;
+    await api.bindings.capture(false);
+    await setBinding(id, accel);
+    syncInteractive();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (state.capturing) { onCaptureKey(e); return; }
+    if (e.key !== 'Escape') return;
+    if (e.target.closest && e.target.closest('.sbadge')) return; // renaming a slide
+    if (state.marking) { e.preventDefault(); leaveMarking(); }
+    else if (state.choice) { state.choice = false; renderChrome(); }
+    else if (state.panel) { e.preventDefault(); closeSettings(); }
+    else if (state.editing) { e.preventDefault(); leaveEdit(); }
+  }, true);
+  window.addEventListener('mousedown', onCaptureMouse, true);
+  window.addEventListener('auxclick', (e) => { if (state.capturing) e.preventDefault(); }, true);
+  window.addEventListener('contextmenu', (e) => { if (state.capturing) e.preventDefault(); }, true);
+
+  // =====================================================================
+  //  Hotkey commands from main
+  // =====================================================================
+  api.onCommand((name, arg) => {
+    switch (name) {
+      case 'state':
+        $('ghostBadge').classList.toggle('on', !!arg.ghost);
+        $('setOpacity').value = Math.round(arg.opacity * 100);
+        $('outOpacity').textContent = Math.round(arg.opacity * 100) + '%';
+        break;
+      case 'toggle-mode':
+        state.mode = state.mode === 'follow' ? 'assist' : 'follow';
+        store.set('mode', state.mode);
+        consumed = 0;
+        renderChrome();
+        if (state.mode === 'follow') scheduleScroll(true);
+        else { const b = $('transcript'); b.scrollTop = b.scrollHeight; }
+        break;
+      case 'toggle-edit':
+        state.editing ? leaveEdit() : enterEdit();
+        break;
+      case 'settings':
+        state.panel === 'settings' ? closeSettings() : openSettings();
+        break;
+      case 'mark-mode':
+        state.marking ? leaveMarking() : (state.panel = null, enterMarking());
+        break;
+      case 'slide':
+        slideStep(arg);
+        break;
+      case 'goto-slide':
+        gotoSlide(arg);
+        break;
+      case 'jump-digits': {
+        const b = $('jumpBadge');
+        b.classList.toggle('on', arg !== null);
+        b.textContent = arg === null ? '' : `Slayt: ${arg || '_'}`;
+        break;
+      }
+      case 'reset':
+        jumpTo(0);
+        break;
+      case 'nudge':
+        consumed = 0;
+        pending = null;
+        recent.length = 0;
+        setPointer(pointer + arg);
+        break;
+      case 'font':
+        state.fontSize = Math.max(12, Math.min(64, state.fontSize + arg));
+        applyView();
+        if (state.panel === 'settings') { $('setFont').value = state.fontSize; $('outFont').textContent = state.fontSize; }
+        break;
+      case 'ask':
+        ask();
+        break;
+      case 'toggle-source':
+        state.source = state.source === 'mic' ? 'system' : 'mic';
+        store.set('source', state.source);
+        renderChrome();
+        startAudio();
+        if (state.panel === 'settings') refreshMics();
+        break;
+      case 'clear':
+        clearAssist();
+        break;
+      case 'under-camera':
+        placeUnderCamera();
+        break;
+      case 'profile-toggle':
+        switchProfile(state.profile === 'stand' ? 'sit' : 'stand');
+        break;
+      case 'scroll':
+        scrollActive(arg);
+        break;
+    }
+  });
+
+  // =====================================================================
+  //  Boot
+  // =====================================================================
+  (async () => {
+    const cfg = await api.getConfig();
+    $('ghostBadge').classList.toggle('on', !!cfg.ghost);
+    $('setOpacity').value = Math.round(cfg.opacity * 100);
+    $('outOpacity').textContent = Math.round(cfg.opacity * 100) + '%';
+
+    applyView();
+    renderProfile();
+    renderChrome();
+
+    if (!state.script.trim()) {
+      const r = await api.script.builtin();
+      if (r.ok) { state.script = r.text; store.set('script', r.text); }
+    }
+    renderScript();
+    if (!slideInfo || slideInfo.hash !== hash(state.script)) onScriptChanged(true);
+    else computeSlides();
+
+    await refreshBindings();
+    const warnings = [];
+    const fails = bindInfo.failures.filter((id) => bindInfo.values[id]);
+    if (fails.length) warnings.push(`Başka uygulamada kullanılan kısayollar: ${fails.map((id) => ACTION_LABELS[id] || id).join(', ')}`);
+    if (warnings.length) status(warnings.join(' · '), { ms: 9000 });
+
+    if (!state.script.trim()) enterEdit();
+    startAudio();
+  })();
+})();
+</script>
+</body>
+</html>
